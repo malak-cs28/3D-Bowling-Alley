@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 // Shared scene contract constants (Team 4 Phase 1 Guide)
-const BALL_START = { x: 0, y: 0, z: 6 };
+const BALL_START = { x: 0, y: 0.45, z: 6 };
 const BALL_RADIUS = 0.45;
 const PIN_START_Z = -13;
 const PIN_SPACING = 0.65;

@@ -68,7 +68,7 @@ controls.update();
 // 5. Reset Camera
 window.addEventListener('keydown', function (event) {
 
-    if (event.key.toLowerCase() === 'r') {
+    if (event.key.toLowerCase() === 'c') {
 
         camera.position.set(0, 5, 12);
 
@@ -167,23 +167,6 @@ const bowling = createBowling(scene);
 setupInteraction(scene, camera, renderer);
 
 
-// 13. Temporary Test Cube
-const geometry = new THREE.BoxGeometry(2, 2, 2);
-
-const material = new THREE.MeshStandardMaterial({
-    color: 0x7c3aed
-});
-
-const cube = new THREE.Mesh(geometry, material);
-cube.name = 'bowlingBall';
-
-cube.position.set(0, 1, 0);
-
-cube.castShadow = true;
-cube.receiveShadow = true;
-
-scene.add(cube);
-
 
 // 14. Clock
 const clock = new THREE.Clock();
@@ -195,9 +178,6 @@ function animate() {
     requestAnimationFrame(animate);
 
     const delta = clock.getDelta();
-
-    // Temporary Cube Animation
-    cube.rotation.y += 0.6 * delta;
 
     // Update Player
     updatePlayer(player, delta);
