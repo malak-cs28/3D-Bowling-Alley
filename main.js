@@ -83,17 +83,17 @@ setupInteraction(scene, camera, renderer);
 
 
 // 11. Temporary Test Cube
-const geometry = new THREE.BoxGeometry(2, 2, 2);
+//const geometry = new THREE.BoxGeometry(1, 1.25, 1);
 
-const material = new THREE.MeshStandardMaterial({
-    color: 0x7c3aed
-});
+//const material = new THREE.MeshStandardMaterial({
+//    color: 0x7c3aed
+//});
 
-const cube = new THREE.Mesh(geometry, material);
+//const cube = new THREE.Mesh(geometry, material);
 
-cube.position.set(0, 1, 0);
+//cube.position.set(0, 1, 7);
 
-scene.add(cube);
+//scene.add(cube);
 
 
 // 12. Clock
@@ -107,7 +107,7 @@ function animate() {
 
     const delta = clock.getDelta();
 
-    cube.rotation.y += 0.01;
+    //cube.rotation.y += 0.01;
 
     updatePlayer(player, delta);
 
