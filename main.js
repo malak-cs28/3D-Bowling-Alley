@@ -1,4 +1,3 @@
-
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
@@ -10,10 +9,11 @@ import { setupInteraction } from './interaction.js';
 
 // 1. Scene
 const scene = new THREE.Scene();
+
 scene.background = new THREE.Color(0x101426);
 
 
-// 2. Camera
+// 2. Third-Person Camera
 const camera = new THREE.PerspectiveCamera(
     60,
     window.innerWidth / window.innerHeight,
@@ -30,7 +30,12 @@ const renderer = new THREE.WebGLRenderer({
 });
 
 renderer.setSize(window.innerWidth, window.innerHeight);
+
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+// Enable Shadows
 renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 document.body.appendChild(renderer.domElement);
 
@@ -42,10 +47,40 @@ const controls = new OrbitControls(
 );
 
 controls.target.set(0, 1, -5);
+
 controls.enableDamping = true;
+controls.dampingFactor = 0.05;
+
+controls.enableZoom = true;
+controls.enableRotate = true;
+controls.enablePan = false;
+
+// Zoom Limits
+controls.minDistance = 5;
+controls.maxDistance = 30;
+
+// Prevent camera from going below the floor
+controls.maxPolarAngle = Math.PI / 2;
+
+controls.update();
 
 
-// 5. Ambient Light
+// 5. Reset Camera
+window.addEventListener('keydown', function (event) {
+
+    if (event.key.toLowerCase() === 'c') {
+
+        camera.position.set(0, 5, 12);
+
+        controls.target.set(0, 1, -5);
+
+        controls.update();
+    }
+
+});
+
+
+// 6. Ambient Light
 const ambientLight = new THREE.AmbientLight(
     0xffffff,
     0.6
@@ -54,74 +89,113 @@ const ambientLight = new THREE.AmbientLight(
 scene.add(ambientLight);
 
 
-// 6. Directional Light
+// 7. Directional Light
 const directionalLight = new THREE.DirectionalLight(
     0xffffff,
     2
 );
 
 directionalLight.position.set(5, 10, 5);
+
+directionalLight.target.position.set(0, 0, -5);
+
 directionalLight.castShadow = true;
 
+// Shadow Quality
+directionalLight.shadow.mapSize.width = 2048;
+directionalLight.shadow.mapSize.height = 2048;
+
+// Shadow Camera Area
+directionalLight.shadow.camera.left = -15;
+directionalLight.shadow.camera.right = 15;
+directionalLight.shadow.camera.top = 20;
+directionalLight.shadow.camera.bottom = -20;
+
+directionalLight.shadow.camera.near = 0.5;
+directionalLight.shadow.camera.far = 50;
+
+directionalLight.shadow.normalBias = 0.02;
+
 scene.add(directionalLight);
+scene.add(directionalLight.target);
 
 
-// 7. Create Environment
+// 8. Spotlight Above Bowling Pins
+const spotLight = new THREE.SpotLight(
+    0xffffff,
+    80
+);
+
+spotLight.position.set(0, 6, -13);
+
+// Direct spotlight towards the pins
+spotLight.target.position.set(0, 0, -13);
+
+spotLight.angle = Math.PI / 5;
+spotLight.penumbra = 0.4;
+spotLight.decay = 2;
+spotLight.distance = 20;
+
+spotLight.castShadow = true;
+
+// Spotlight Shadow Quality
+spotLight.shadow.mapSize.width = 1024;
+spotLight.shadow.mapSize.height = 1024;
+
+spotLight.shadow.camera.near = 0.5;
+spotLight.shadow.camera.far = 20;
+
+spotLight.shadow.normalBias = 0.02;
+
+scene.add(spotLight);
+scene.add(spotLight.target);
+
+
+// 9. Create Environment
 createEnvironment(scene);
 
 
-// 8. Create Player
+// 10. Create Player
 const player = createPlayer(scene);
 
 
-// 9. Create Bowling Objects
+// 11. Create Bowling Objects
 const bowling = createBowling(scene);
 
 
-// 10. Setup Interaction
+// 12. Setup Interaction
 setupInteraction(scene, camera, renderer);
 
 
-// 11. Temporary Test Cube
-//const geometry = new THREE.BoxGeometry(1, 1.25, 1);
-
-//const material = new THREE.MeshStandardMaterial({
-//    color: 0x7c3aed
-//});
-
-//const cube = new THREE.Mesh(geometry, material);
-
-//cube.position.set(0, 1, 7);
-
-//scene.add(cube);
-
-
-// 12. Clock
+// 14. Clock
 const clock = new THREE.Clock();
 
 
-// 13. Animation Loop
+// 15. Animation Loop
 function animate() {
 
     requestAnimationFrame(animate);
 
     const delta = clock.getDelta();
 
-    //cube.rotation.y += 0.01;
-
+    // Update Player
     updatePlayer(player, delta);
 
+    // Update Bowling Objects
     updateBowling(bowling, delta);
 
+    // Update Camera Controls
     controls.update();
 
+    // Render Scene
     renderer.render(scene, camera);
+
 }
 
 animate();
 
 
-// 14. Window Resize
+// 16. Window Resize
 window.addEventListener('resize', function () {
 
     camera.aspect =
