@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 
-// Shared scene contract settings
 const BALL_START = { x: 0.65, y: 0.25, z: 6 };
 const BALL_RADIUS = 0.25;
 const PIN_START_Z = -13;
@@ -8,7 +7,6 @@ const PIN_SPACING = 0.65;
 const ROLL_SPEED = 9;
 const LANE_END_Z = -16.5;
 
-// Module state
 let ball = null;
 let decoBall = null;
 let isRolling = false;
@@ -16,7 +14,6 @@ let isRolling = false;
 export function createBowling(scene) {
     const bowling = new THREE.Group();
 
-    // 1. Main bowling ball (own material so clicking only changes the ball's color)
     const ballGeo = new THREE.SphereGeometry(BALL_RADIUS, 32, 32);
     const ballMat = new THREE.MeshPhongMaterial({
         color: 0xd003990,
@@ -27,7 +24,6 @@ export function createBowling(scene) {
     ball.position.set(BALL_START.x, BALL_START.y, BALL_START.z);
     ball.castShadow = true;
 
-    // Three dark finger holes so rolling spin is visible
     const holeGeo = new THREE.SphereGeometry(0.025, 12, 12);
     const holeMat = new THREE.MeshStandardMaterial({ color: 0x161925 });
     const holePositions = [
@@ -38,13 +34,13 @@ export function createBowling(scene) {
     for (const [hx, hy, hz] of holePositions) {
         const hole = new THREE.Mesh(holeGeo, holeMat);
         hole.position.set(hx, hy, hz);
-        hole.raycast = () => {}; // Let clicks hit bowlingBall directly
+        hole.raycast = () => {}; 
         ball.add(hole);
     }
 
     bowling.add(ball);
 
-    // 2. Ten bowling pins in a 1-2-3-4 triangle
+
     const pinWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf4f4f4, roughness: 0.3 });
     const pinRedMat = new THREE.MeshStandardMaterial({ color: 0xd62839, roughness: 0.3 });
 
@@ -58,7 +54,6 @@ export function createBowling(scene) {
         }
     }
 
-    // 3. Decorative rotating ball (permanent animation, off to the left of the lane)
     decoBall = new THREE.Group();
     decoBall.position.set(-3.5, 1.8, -4);
 
@@ -77,7 +72,6 @@ export function createBowling(scene) {
     decoBall.add(decoSphere, decoRing);
     bowling.add(decoBall);
 
-    // 4. Keyboard controls (Space = roll, B = reset)
     window.addEventListener('keydown', (event) => {
         if (event.code === 'Space') {
             event.preventDefault();
@@ -93,7 +87,6 @@ export function createBowling(scene) {
     return bowling;
 }
 
-// Build one bowling pin with its base resting at y = 0
 function createPin(whiteMat, redMat) {
     const pin = new THREE.Group();
 
@@ -120,13 +113,11 @@ function resetBall() {
 }
 
 export function updateBowling(bowling, delta) {
-    // Permanent animation: spin decorative ball continuously
     if (decoBall) {
         decoBall.rotation.y += 1.5 * delta;
         decoBall.rotation.x += 0.5 * delta;
     }
 
-    // Roll ball toward -Z until the end of the lane
     if (isRolling && ball) {
         const distance = ROLL_SPEED * delta;
         ball.position.z -= distance;
