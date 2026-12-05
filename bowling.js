@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 
-const BALL_START = { x: 0.65, y: 0.25, z: 6 };
+const BALL_START = { x: 0, y: 0.25, z: 6 };
 const BALL_RADIUS = 0.25;
 const PIN_START_Z = -13;
 const PIN_SPACING = 0.65;
-const ROLL_SPEED = 9;
+const ROLL_SPEED = 0.07;
 const LANE_END_Z = -16.5;
 
 let ball = null;
@@ -34,7 +34,6 @@ export function createBowling(scene) {
     for (const [hx, hy, hz] of holePositions) {
         const hole = new THREE.Mesh(holeGeo, holeMat);
         hole.position.set(hx, hy, hz);
-        hole.raycast = () => {}; 
         ball.add(hole);
     }
 
@@ -67,7 +66,6 @@ export function createBowling(scene) {
         new THREE.TorusGeometry(0.55, 0.04, 16, 32),
         new THREE.MeshBasicMaterial({ color: 0xf4f4f4 })
     );
-    decoRing.rotation.x = Math.PI / 3;
 
     decoBall.add(decoSphere, decoRing);
     bowling.add(decoBall);
@@ -112,16 +110,16 @@ function resetBall() {
     ball.rotation.set(0, 0, 0);
 }
 
-export function updateBowling(bowling, delta) {
+export function updateBowling(bowling) {
     if (decoBall) {
-        decoBall.rotation.y += 1.5 * delta;
-        decoBall.rotation.x += 0.5 * delta;
+        decoBall.rotation.y += 0.02 ;
+        decoBall.rotation.x += 0.02 ;
     }
 
-    if (isRolling && ball) {
-        const distance = ROLL_SPEED * delta;
+    if (isRolling) {
+        const distance = ROLL_SPEED;
         ball.position.z -= distance;
-        ball.rotation.x -= distance / BALL_RADIUS;
+        ball.rotation.x -= distance;
 
         if (ball.position.z <= LANE_END_Z) {
             ball.position.z = LANE_END_Z;
