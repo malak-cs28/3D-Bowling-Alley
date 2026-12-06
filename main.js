@@ -53,7 +53,7 @@ controls.dampingFactor = 0.05;
 
 controls.enableZoom = true;
 controls.enableRotate = true;
-controls.enablePan = false;
+controls.enablePan = true;
 
 // Zoom Limits
 controls.minDistance = 5;
