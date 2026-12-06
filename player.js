@@ -137,7 +137,7 @@ export function updatePlayer(player, delta) {
     // Player movement and animation
     const data = player.userData;
     let isMoving = false;
-
+    const previousPosition = player.position.clone();
     // Rotate
     if (keys.a || keys.ArrowLeft) player.rotation.y += CONFIG.TURN_SPEED * delta;
     if (keys.d || keys.ArrowRight) player.rotation.y -= CONFIG.TURN_SPEED * delta;
@@ -155,6 +155,29 @@ export function updatePlayer(player, delta) {
     // cant leave the room, clamp the position to the room bounds
     player.position.x = THREE.MathUtils.clamp(player.position.x, -5.5, 5.5);
     player.position.z = THREE.MathUtils.clamp(player.position.z, -16, 14);
+
+
+    // A box around the player, starting just above the floor
+    const playerBox = new THREE.Box3().setFromCenterAndSize(
+        new THREE.Vector3(player.position.x, 1.05, player.position.z),
+        new THREE.Vector3(1, 1.8, 1)
+    );
+
+    // Check every mesh in the scene that isn't part of the player
+    const obstacleBox = new THREE.Box3();
+    player.parent.traverse((object) => {
+        if (!object.isMesh) return;
+
+        let part = object;
+        while (part && part !== player) part = part.parent;
+        if (part === player) return;
+
+        obstacleBox.setFromObject(object);
+        if (playerBox.intersectsBox(obstacleBox)) {
+            player.position.x = previousPosition.x;
+            player.position.z = previousPosition.z;
+        }
+    });
 
     if (isMoving) {
         player.position.y = 0;
