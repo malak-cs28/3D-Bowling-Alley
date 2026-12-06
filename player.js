@@ -1,5 +1,21 @@
 import * as THREE from 'three';
 
+const CONFIG = {
+    MOVE_SPEED: 3,   // units per second
+    TURN_SPEED: 2.5, // radians per second
+};
+
+const keys = { w: false, a: false, s: false, d: false, ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false };
+
+
+function setupControls() {
+    const setKey = (e, pressed) => {
+        const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+        if (k in keys) keys[k] = pressed;
+    };
+    window.addEventListener("keydown", (e) => setKey(e, true));
+    window.addEventListener("keyup", (e) => setKey(e, false));
+}
 
 function createMesh(geometry, material, position) {
     const mesh = new THREE.Mesh(geometry, material);
@@ -22,39 +38,20 @@ export function createPlayer(scene) {
 
     // Head
     const head = createMesh(new THREE.CylinderGeometry(0.2, 0.2, 0.2), skinMaterial, new THREE.Vector3(0, 1.8, 0));
-
-
-    //const head = new THREE.Mesh( new THREE.CylinderGeometry(0.25, 0.25, 0.5),material);
-    //head.position.set(0, 2.1, 0);
     player.add(head);
-
-
     //hair
     const hair = createMesh(new THREE.CylinderGeometry(0.2, 0.2, 0.1), hairMaterial, new THREE.Vector3(0, 1.95, 0));
     player.add(hair);
-    ////head top
-    //const headTop = createMesh(new THREE.SphereGeometry(0.2), skinMaterial, new THREE.Vector3(0, 1.9, 0));
-    //player.aHEdd(headTop);
-
-
-
     //head bottom
     const headBottom = createMesh(new THREE.SphereGeometry(0.2), skinMaterial, new THREE.Vector3(0, 1.7, 0));
     player.add(headBottom);
 
     // Neck
     const neck = createMesh(new THREE.CylinderGeometry(0.15, 0.15, 0.1), skinMaterial, new THREE.Vector3(0, 1.55, 0));
-    //const head = new THREE.Mesh( new THREE.CylinderGeometry(0.25, 0.25, 0.5),material);
-    //head.position.set(0, 2.1, 0);
     player.add(neck);
-
-
-
 
     // Body
     const body = createMesh(new THREE.BoxGeometry(0.8, 0.7, 0.4), clothesMaterial, new THREE.Vector3(0, 1.15, 0));
-    //const body = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 0.4), clothesMaterial);
-    //body.position.set(0, 1.25, 0);
     player.add(body);
 
     //Sleeve
@@ -73,13 +70,9 @@ export function createPlayer(scene) {
     const armGeometry = new THREE.CylinderGeometry(0.1, 0.1,0.6);
     // Left Arm
     const leftArm = createMesh(armGeometry, skinMaterial, new THREE.Vector3(-0.52, 1.1, 0));
-    //const leftArm = new THREE.Mesh(armGeometry, clothesMaterial);
-    //leftArm.position.set(-0.625, 1.25, 0);
     player.add(leftArm);
     // Right Arm
     const rightArm = createMesh(armGeometry, skinMaterial, new THREE.Vector3(0.52, 1.1, 0));
-    //const rightArm = new THREE.Mesh(armGeometry, clothesMaterial);
-    //rightArm.position.set(0.625, 1.25, 0);
     player.add(rightArm);
 
     //pelvis
@@ -87,16 +80,13 @@ export function createPlayer(scene) {
     const pelvis = createMesh(pelvisGeometry, pantsMaterial, new THREE.Vector3(0, 0.7, 0));
     player.add(pelvis);
 
-
     // Legs
     const legGeometry = new THREE.BoxGeometry(0.3, 0.4, 0.30);
     //Left leg
-    const leftLeg = new THREE.Mesh(legGeometry, pantsMaterial);
-    leftLeg.position.set(-0.25, 0.4, 0);
+    const leftLeg = createMesh(legGeometry, pantsMaterial, new THREE.Vector3(-0.25, 0.4, 0));
     player.add(leftLeg);
     //Right leg
-    const rightLeg = new THREE.Mesh(legGeometry, pantsMaterial);
-    rightLeg.position.set(0.25, 0.4, 0);
+    const rightLeg = createMesh(legGeometry, pantsMaterial, new THREE.Vector3(0.25, 0.4, 0));
     player.add(rightLeg);
 
     //shoes
@@ -106,24 +96,91 @@ export function createPlayer(scene) {
     const rightShoe = createMesh(shoeGeometry, shoesMaterial, new THREE.Vector3(0.25, 0.1, 0));
     player.add(rightShoe);
 
-
+    
     //hands
     const handGeometry = new THREE.SphereGeometry(0.1);
     const rightHand = createMesh(handGeometry, skinMaterial, new THREE.Vector3(0.52, 0.8, 0));
     player.add(rightHand);
     const leftHand = createMesh(handGeometry, skinMaterial, new THREE.Vector3(-0.52, 0.8, 0));
     player.add(leftHand);
-
+    /////////////////////////////////////
+    const fullLeftLeg = new THREE.Group();
+    const fullRightLeg = new THREE.Group();
+    fullLeftLeg.position.y = 0.6;   // hip height
+    fullRightLeg.position.y = 0.6;
+    player.add(fullLeftLeg, fullRightLeg);
+    fullLeftLeg.attach(leftLeg);    // attach keeps the part where it is
+    fullLeftLeg.attach(leftShoe);
+    fullRightLeg.attach(rightLeg);
+    fullRightLeg.attach(rightShoe);
     /////////////////////
-    player.position.set(0, 0, 7);
-    player.castShadow = true;
+    const fullLeftArm = new THREE.Group();
+    const fullRightArm = new THREE.Group();
+    fullLeftArm.position.set(-0.52, 1.5, 0);   // left shoulder
+    fullRightArm.position.set(0.52, 1.5, 0);   // right shoulder
+    player.add(fullLeftArm, fullRightArm);
+    fullLeftArm.attach(leftSleeve);
+    fullLeftArm.attach(leftArm);
+    fullLeftArm.attach(leftHand);
+    fullRightArm.attach(rightSleeve);
+    fullRightArm.attach(rightArm);
+    fullRightArm.attach(rightHand);
+    ///////////////////////////////////
+    player.userData = { leftLeg: fullLeftLeg, rightLeg: fullRightLeg, leftArm: fullLeftArm, rightArm: fullRightArm, walkCycle: 0, idleTime: 0 };    player.position.set(0, 0, 7);
     scene.add(player);
-
+    setupControls();
     return player;
 }
 
 export function updatePlayer(player, delta) {
 
     // Player movement and animation
+    const data = player.userData;
+    let isMoving = false;
 
+    // Rotate
+    if (keys.a || keys.ArrowLeft) player.rotation.y += CONFIG.TURN_SPEED * delta;
+    if (keys.d || keys.ArrowRight) player.rotation.y -= CONFIG.TURN_SPEED * delta;
+
+    // Move forward / backward in the direction the player faces
+    if (keys.w || keys.ArrowUp) {
+        player.translateZ(-CONFIG.MOVE_SPEED * delta);
+        isMoving = true;
+    }
+    if (keys.s || keys.ArrowDown) {
+        player.translateZ(CONFIG.MOVE_SPEED * delta);
+        isMoving = true;
+    }
+
+    // cant leave the room, clamp the position to the room bounds
+    player.position.x = THREE.MathUtils.clamp(player.position.x, -5.5, 5.5);
+    player.position.z = THREE.MathUtils.clamp(player.position.z, -16, 14);
+
+    if (isMoving) {
+        player.position.y = 0;
+        data.walkCycle += 10 * delta;
+        const swing = Math.sin(data.walkCycle) * 0.5;
+        data.leftLeg.rotation.x = swing;
+        data.rightLeg.rotation.x = -swing;
+        data.leftArm.rotation.set(-swing, 0, 0);
+        data.rightArm.rotation.set(swing, 0, 0);
+    } else {
+        data.idleTime += delta;
+        const sway = (Math.sin(data.idleTime * 2) + 1) * 0.04;
+        data.leftLeg.rotation.x = 0;
+        data.rightLeg.rotation.x = 0;
+        ///
+        //player.position.y = (Math.sin(data.idleTime * 2) + 1) * 0.01;
+        data.leftArm.rotation.set(0, 0, -sway);
+        data.rightArm.rotation.set(0, 0, sway);
+    }
+
+}
+export function followPlayer(camera, controls, player, oldPosition, oldRotation) {
+    const turned = player.rotation.y - oldRotation;
+    const up = new THREE.Vector3(0, 1, 0);
+
+    for (const point of [camera.position, controls.target]) {
+        point.sub(oldPosition).applyAxisAngle(up, turned).add(player.position);
+    }
 }

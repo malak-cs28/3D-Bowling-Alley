@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 import { createEnvironment } from './environment.js';
-import { createPlayer, updatePlayer } from './player.js';
+import { createPlayer, updatePlayer, followPlayer } from './player.js';
 import { createBowling, updateBowling } from './bowling.js';
 import { setupInteraction } from './interaction.js';
 
@@ -158,7 +158,6 @@ createEnvironment(scene);
 // 10. Create Player
 const player = createPlayer(scene);
 
-
 // 11. Create Bowling Objects
 const bowling = createBowling(scene);
 
@@ -179,8 +178,12 @@ function animate() {
     const delta = clock.getDelta();
 
     // Update Player
-    updatePlayer(player, delta);
+    //updatePlayer(player, delta);
 
+    const oldPosition = player.position.clone();
+    const oldRotation = player.rotation.y;
+    updatePlayer(player, delta);
+    followPlayer(camera, controls, player, oldPosition, oldRotation);
     // Update Bowling Objects
     updateBowling(bowling, delta);
 
