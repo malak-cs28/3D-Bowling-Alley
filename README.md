@@ -89,3 +89,8 @@ An interactive 3D bowling alley environment built with **Three.js (WebGL)**. The
 * **Lighting & Shadows:** `AmbientLight`, shadow-casting `DirectionalLight` (`2048x2048` soft shadow map), and a `SpotLight` (`1024x1024` shadow map) illuminating the 10-pin triangle.
 * **Continuous Animation:** Off-lane decorative bowling ball and neon `TorusGeometry` ring continuously rotating around both the X and Y axes inside `requestAnimationFrame()`.
 * **Raycasting & Collision:** `THREE.Raycaster` handles mouse clicks on `bowlingBall`, while `THREE.Box3` bounding boxes keep the player inside the room and prevent walking through benches, racks, and props.
+
+<img width="1920" height="1080" alt="Screenshot 2026-12-06 120657" src="https://github.com/user-attachments/assets/c5bc24bd-4a03-48fc-95da-cdeaa5b760c4" />
+<img width="1920" height="1080" alt="Screenshot 2026-12-06 120711" src="https://github.com/user-attachments/assets/94fd4af0-9378-429a-9071-8e49bae1609c" />
+<img width="1917" height="1077" alt="Screenshot 2026-12-06 120803" src="https://github.com/user-attachments/assets/ea95907f-2712-45e2-bf52-95afdcd66ac9" />
+<img width="1920" height="1080" alt="Screenshot 2026-12-06 120628" src="https://github.com/user-attachments/assets/3043b180-0177-4e1b-b970-a9b278582f3b" />
