@@ -1,6 +1,6 @@
 # 3D Bowling Alley Challenge
 
-**Course:** CSC1452 – Computer Graphics (Fall 2026)  
+**Course:** CSCI452 – 3D Computer Graphics and Visualization (Fall 2026)  
 **Institution:** Nile University  
 **Phase:** Phase 1 Submission  
 
@@ -17,7 +17,7 @@ An interactive 3D bowling alley environment built with **Three.js (WebGL)**. The
 ├── main.js                     # Scene, camera, renderer, OrbitControls, lighting, shadows, and render loop
 ├── environment.js              # Bowling alley room, wood-textured lane, markings, neon lights, benches, and ball rack
 ├── player.js                   # Articulated 3D character, walking/idle animations, movement, and Box3 collision detection
-├── bowling.js                  # Bowling ball with finger holes, 10 LatheGeometry pins, roll/reset controls, and floating display
+├── bowling.js                  # Bowling ball with finger holes, 10 composite pins, roll/reset controls, and rotating display
 ├── interaction.js              # Raycasting click detection for interactive bowling ball color customization
 ├── assets/
 │   └── textures/
@@ -40,8 +40,8 @@ An interactive 3D bowling alley environment built with **Three.js (WebGL)**. The
 
 1. **Clone or Download the Repository**
    ```bash
-   git clone https://github.com/malak-cs28/3D-Bowling-Alley/
-   cd 3D-Bowling-Alley
+   git clone https://github.com/malak-cs28/3D-Bowling-Alley
+   cd https://github.com/malak-cs28/3D-Bowling-Alley
    ```
 2. **Verify Assets**
    Ensure the wood texture file exists at `./assets/textures/wood.jpg`.
@@ -83,9 +83,9 @@ An interactive 3D bowling alley environment built with **Three.js (WebGL)**. The
 
 ## Technical Features Implemented (Phase 1)
 
-* **Geometries (7 built-in types):** `BoxGeometry`, `SphereGeometry`, `CylinderGeometry`, `LatheGeometry`, `TorusGeometry`, `PlaneGeometry`, and `CircleGeometry`.
+* **Geometries (6 built-in types):** `BoxGeometry`, `SphereGeometry`, `CylinderGeometry`, `TorusGeometry`, `PlaneGeometry`, and `CircleGeometry`.
 * **Materials (4 types):** `MeshStandardMaterial`, `MeshPhongMaterial`, `MeshLambertMaterial`, and `MeshBasicMaterial`.
 * **Texture Mapping:** External `wood.jpg` texture loaded via `THREE.TextureLoader` with `SRGBColorSpace` and `RepeatWrapping` on the lane and approach area.
 * **Lighting & Shadows:** `AmbientLight`, shadow-casting `DirectionalLight` (`2048x2048` soft shadow map), and a `SpotLight` (`1024x1024` shadow map) illuminating the 10-pin triangle.
-* **Continuous Animation:** Off-lane floating decorative bowling ball and counter-rotating neon torus rings animated smoothly via `delta` time in `requestAnimationFrame()`.
+* **Continuous Animation:** Off-lane decorative bowling ball and neon `TorusGeometry` ring continuously rotating around both the X and Y axes inside `requestAnimationFrame()`.
 * **Raycasting & Collision:** `THREE.Raycaster` handles mouse clicks on `bowlingBall`, while `THREE.Box3` bounding boxes keep the player inside the room and prevent walking through benches, racks, and props.
