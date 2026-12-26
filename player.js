@@ -4,14 +4,55 @@ const CONFIG = {
     MOVE_SPEED: 3,   // units per second
     TURN_SPEED: 2.5, // radians per second
 };
-
-const keys = { w: false, a: false, s: false, d: false, ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false };
-
+const bowlingConfig = {
+    deltaRotate: 0.01, // radians per second
+    deltaMove: 0.01,   // units per second
+    deltaPower: 6,   // force per second (0 -> 10 in 1s)
+    maxForce: 10,
+}
+const keys = { w: false, a: false, s: false, d: false, ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false, " ":false };
+const keysJustPressed = new Set();
+const keysJustReleased = new Set();
+export function clearFrameInputs() {
+    keysJustPressed.clear();
+    keysJustReleased.clear();
+}
+export function isKeyJustPressed(key) {
+    return keysJustPressed.has(key);
+}
+export function getForcePercent() {
+    return aimingStatus.force / bowlingConfig.maxForce;
+}
+const aimingStatus = {
+    charging:false,
+    rotateMode:false,
+    force:0,
+    chargeDirection:1
+};
+export function resetAimingStatus() {
+    aimingStatus.force = 0;
+    aimingStatus.chargeDirection = 1;
+    aimingStatus.charging = false;
+    aimingStatus.rotateMode = false;
+}
 
 function setupControls() {
     const setKey = (e, pressed) => {
         const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-        if (k in keys) keys[k] = pressed;
+
+        if (pressed && !e.repeat && !keys[k]) {
+            keysJustPressed.add(k);
+        }
+        if (!pressed) {
+            keysJustReleased.add(k);
+        }
+
+        if (k in keys) {
+            keys[k] = pressed;
+            if ([" ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(k)) {
+                e.preventDefault();
+            }
+        }
     };
     window.addEventListener("keydown", (e) => setKey(e, true));
     window.addEventListener("keyup", (e) => setKey(e, false));
@@ -126,7 +167,14 @@ export function createPlayer(scene) {
     fullRightArm.attach(rightArm);
     fullRightArm.attach(rightHand);
     ///////////////////////////////////
-    player.userData = { leftLeg: fullLeftLeg, rightLeg: fullRightLeg, leftArm: fullLeftArm, rightArm: fullRightArm, walkCycle: 0, idleTime: 0 };    player.position.set(0, 0, 7);
+    const ballGeometry = new THREE.SphereGeometry(0.25);
+    const ball = createMesh(ballGeometry, new THREE.MeshPhongMaterial({ color: 0x00cec8 }), new THREE.Vector3(0.52, 0.55, 0));
+    ball.visible = false;
+    player.add(ball);
+    fullRightArm.attach(ball);  // attach the ball to the right arm so it moves with it
+    //////////////////////////////////
+    player.userData = { leftLeg: fullLeftLeg, rightLeg: fullRightLeg, leftArm: fullLeftArm, rightArm: fullRightArm, ball, walkCycle: 0, idleTime: 0 };
+    player.position.set(0, 0, 7);
     scene.add(player);
     setupControls();
     return player;
@@ -216,5 +264,81 @@ export function followPlayer(camera, controls, player) {
     // Look at the player
     controls.target.copy(player.position);
     controls.target.y += 1.5;
-
 }
+
+export function controlBall(player, delta, ballColor) {
+    const ball = player.userData.ball;
+    if (!ball.visible) {
+        ball.material.color.copy(ballColor);
+        ball.visible = true;
+    }
+
+    if (!aimingStatus.charging) {
+        if (keysJustPressed.has("r"))
+            aimingStatus.rotateMode = !aimingStatus.rotateMode;
+        if (keys.ArrowLeft || keys.a) {
+            if (!aimingStatus.rotateMode && player.position.x > -2)
+                player.position.x -= bowlingConfig.deltaMove;
+            if (aimingStatus.rotateMode && player.rotation.y < Math.PI / 2)
+                player.rotation.y += bowlingConfig.deltaRotate;
+        }
+
+        if (keys.ArrowRight || keys.d) {
+            if (!aimingStatus.rotateMode && player.position.x < 2)
+                player.position.x += bowlingConfig.deltaMove;
+            if (aimingStatus.rotateMode && player.rotation.y > -Math.PI / 2)
+                player.rotation.y -= bowlingConfig.deltaRotate;
+        }
+    }
+    if (keys[" "]) {
+        aimingStatus.charging = true;
+        aimingStatus.force += bowlingConfig.deltaPower * aimingStatus.chargeDirection * delta;
+        if (aimingStatus.force >= bowlingConfig.maxForce) {
+            aimingStatus.force = bowlingConfig.maxForce;
+            aimingStatus.chargeDirection *= -1;
+        }
+        if (aimingStatus.force <= 0) {
+            aimingStatus.force = 0;
+            aimingStatus.chargeDirection *= -1;
+        }
+    }
+
+    if (keysJustReleased.has(" ") && aimingStatus.charging) {
+        lastForce = aimingStatus.force;
+        resetAimingStatus();
+        return false;
+    }
+    return true;
+}
+
+//////////////////////////////////////
+
+let lastForce = 0;
+let throwTimer = 0;
+
+export function getLastForce() {
+    return lastForce;
+}
+
+export function animatePlayerThrow(player, delta) {
+    const data = player.userData;
+    throwTimer += delta;
+
+    if (throwTimer < 0.3) {
+        // First 0.3s: swing right arm back
+        const k = throwTimer / 0.3;
+        data.rightArm.rotation.x = THREE.MathUtils.lerp(0, -1.3, k);
+    } else if (throwTimer < 0.6) {
+        // Next 0.3s: swing right arm forward
+        const k = (throwTimer - 0.3) / 0.3;
+        data.rightArm.rotation.x = THREE.MathUtils.lerp(-1.3, 1.3, k);
+    } else {
+        // Done: reset arm, hide hand ball, return false
+        throwTimer = 0;
+        data.rightArm.rotation.x = 0;
+        data.ball.visible = false;
+        return false;
+    }
+
+    return true; // still swinging
+} 

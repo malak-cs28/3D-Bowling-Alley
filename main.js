@@ -1,9 +1,26 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-import { createEnvironment,createScoreboard, updateScoreboard } from './environment.js';
-import { createPlayer, updatePlayer, followPlayer } from './player.js';
-import { createBowling, updateBowling } from './bowling.js';
+
+import { createEnvironment, createScoreboard, updateScoreboard } from './environment.js';
+import {
+    createPlayer,
+    updatePlayer,
+    followPlayer,
+    controlBall,
+    resetAimingStatus,
+    isKeyJustPressed,
+    clearFrameInputs,
+    getForcePercent,
+    animatePlayerThrow,
+    getLastForce
+} from './player.js';
+import {
+    createBowling,
+    updateBowling,
+    startBallRoll,
+    animateBallRoll
+} from './bowling.js';
 import { setupInteraction } from './interaction.js';
 
 
@@ -39,6 +56,32 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 document.body.appendChild(renderer.domElement);
 
+//adding force bar, only visible in aim mode
+const powerBarContainer = document.createElement('div');
+Object.assign(powerBarContainer.style, {
+    position: 'fixed',
+    bottom: '40px',
+    left: '50%',
+    transform: 'translateX(-50%)',
+    width: '260px',
+    height: '20px',
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    border: '2px solid #ffffff',
+    borderRadius: '10px',
+    overflow: 'hidden',
+    display: 'none', // hidden when not aiming
+    pointerEvents: 'none',
+});
+
+const powerBarFill = document.createElement('div');
+Object.assign(powerBarFill.style, {
+    width: '0%',
+    height: '100%',
+    backgroundColor: '#00ff88',
+});
+
+powerBarContainer.appendChild(powerBarFill);
+document.body.appendChild(powerBarContainer);
 
 // 4. OrbitControls
 const controls = new OrbitControls(
@@ -188,27 +231,91 @@ setupInteraction(scene, camera, renderer);
 // 14. Clock
 const clock = new THREE.Clock();
 
+
+//setting up bowling mode controls
+let lanePos = new THREE.Vector3(0, 0, 7);
+let aiming = false;
+let throwing = false;
+let rolling = false;
+
+let randomColor = new THREE.Color().setHSL(Math.random(), 0.7, 0.5);
+
+
 // 15. Animation Loop
+function updatePowerBar(isAiming)
+{
+    if (isAiming) {
+    const percent = getForcePercent(); // 0 to 1
+    powerBarContainer.style.display = 'block';
+    powerBarFill.style.width = `${percent * 100}%`;
+
+    // Color shifts green -> yellow -> red as force increases
+    if (percent < 0.5) {
+        powerBarFill.style.backgroundColor = '#00ff88';
+    }
+    else if (percent < 0.85) {
+        powerBarFill.style.backgroundColor = '#ffd000';
+    }
+    else {
+        powerBarFill.style.backgroundColor = '#ff3b3b';
+        }
+    }
+    else {
+        powerBarContainer.style.display = 'none';
+        powerBarFill.style.width = '0%';
+    }
+}
 function animate() {
 
     requestAnimationFrame(animate);
 
     const delta = clock.getDelta();
-
     // Gameplay Mode
     if (!freeInspection) {
+        const oldPosition = player.position.clone();
+        const oldRotation = player.rotation.y;
 
-        updatePlayer(player, delta);
+        // Update Bowling Mode Controls
+        if (!throwing && !rolling) {
+            if (isKeyJustPressed('p') && !aiming) {
+                aiming = true;
+                player.position.copy(lanePos);
+                player.rotation.set(0, 0, 0);
+                randomColor = new THREE.Color().setHSL(Math.random(), 0.7, 0.5);
+            } else if (isKeyJustPressed('p') && aiming) {
+                aiming = false;
+                resetAimingStatus();
+                player.userData.ball.visible = false;
+            }
+        }
 
-        followPlayer(camera, controls, player);
+        // Either aiming, throwing, rolling, or walking normally
+        if (aiming) {
+            aiming = controlBall(player, delta, randomColor);
+            updatePowerBar(true);
+            if (!aiming) {
+                throwing = true;
+            }
+        } else if (throwing) {
+            updatePowerBar(false);
+            throwing = animatePlayerThrow(player, delta);
+            if (!throwing) {
+                startBallRoll(player, getLastForce(), randomColor);
+                rolling = true;
+            }
+        } else if (rolling) {
+            rolling = animateBallRoll(delta);
+        } else {
+            updatePowerBar(false);
+            updatePlayer(player, delta);
+        }
 
+        followPlayer(camera, controls, player, oldPosition, oldRotation);
     }
-
     // Free Inspection Mode
     else {
-
+        updatePowerBar(false);
         controls.update();
-
     }
 
     // Update Bowling Objects
@@ -244,6 +351,9 @@ function animate() {
 
     // Render Scene
     renderer.render(scene, camera);
+
+    // inside your game loop, after all input checks
+    clearFrameInputs();
 
 }
 
