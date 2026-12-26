@@ -199,11 +199,22 @@ export function updatePlayer(player, delta) {
     }
 
 }
-export function followPlayer(camera, controls, player, oldPosition, oldRotation) {
-    const turned = player.rotation.y - oldRotation;
-    const up = new THREE.Vector3(0, 1, 0);
+export function followPlayer(camera, controls, player) {
 
-    for (const point of [camera.position, controls.target]) {
-        point.sub(oldPosition).applyAxisAngle(up, turned).add(player.position);
-    }
+    // Camera offset behind the player
+    const offset = new THREE.Vector3(0, 3, 5);
+
+    // Follow player rotation
+    offset.applyAxisAngle(
+        new THREE.Vector3(0, 1, 0),
+        player.rotation.y
+    );
+
+    // Follow player position
+    camera.position.copy(player.position).add(offset);
+
+    // Look at the player
+    controls.target.copy(player.position);
+    controls.target.y += 1.5;
+
 }

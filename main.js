@@ -53,31 +53,47 @@ controls.enableDamping = true;
 controls.dampingFactor = 0.05;
 
 
-//mouse movement
+// Phase 2: Camera modes
+let freeInspection = false;
+
+// Mouse controls
 controls.enableZoom = true;
 controls.enableRotate = true;
 controls.enablePan = true;
 
-// Zoom Limits
-controls.minDistance = 5;
-controls.maxDistance = 30;
+// Start in gameplay mode
+controls.enabled = false;
 
-// Prevent camera from going below the floor
+// Zoom limits
+controls.minDistance = 3;
+controls.maxDistance = 20;
+
 controls.maxPolarAngle = Math.PI / 2;
 
 controls.update();
 
 
-// 5. Reset Camera
+// 5. Switch Camera Mode
 window.addEventListener('keydown', function (event) {
+
+    if (event.repeat) return;
+
+    if (event.key.toLowerCase() === 'v') {
+
+        freeInspection = !freeInspection;
+
+        controls.enabled = freeInspection;
+
+        console.log(
+            freeInspection ? "Inspection Mode" : "Gameplay Mode"
+        );
+    }
 
     if (event.key.toLowerCase() === 'c') {
 
-        camera.position.set(0, 5, 12);
+        freeInspection = false;
+        controls.enabled = false;
 
-        controls.target.set(0, 1, -5);
-
-        controls.update();
     }
 
 });
@@ -172,7 +188,6 @@ setupInteraction(scene, camera, renderer);
 // 14. Clock
 const clock = new THREE.Clock();
 
-
 // 15. Animation Loop
 function animate() {
 
@@ -180,18 +195,52 @@ function animate() {
 
     const delta = clock.getDelta();
 
-    // Update Player
-    //updatePlayer(player, delta);
+    // Gameplay Mode
+    if (!freeInspection) {
 
-    const oldPosition = player.position.clone();
-    const oldRotation = player.rotation.y;
-    updatePlayer(player, delta);
-    followPlayer(camera, controls, player, oldPosition, oldRotation);
+        updatePlayer(player, delta);
+
+        followPlayer(camera, controls, player);
+
+    }
+
+    // Free Inspection Mode
+    else {
+
+        controls.update();
+
+    }
+
     // Update Bowling Objects
     updateBowling(bowling, delta);
 
-    // Update Camera Controls
-    controls.update();
+    // Keep camera inside the room
+    camera.position.x = THREE.MathUtils.clamp(
+        camera.position.x, -5.5, 5.5
+    );
+
+    camera.position.y = THREE.MathUtils.clamp(
+        camera.position.y, 0.2, 6.3
+    );
+
+    camera.position.z = THREE.MathUtils.clamp(
+        camera.position.z, -18.5, 14.5
+    );
+
+    // Keep camera target inside the room
+    controls.target.x = THREE.MathUtils.clamp(
+        controls.target.x, -5.5, 5.5
+    );
+
+    controls.target.y = THREE.MathUtils.clamp(
+        controls.target.y, 0.2, 6.3
+    );
+
+    controls.target.z = THREE.MathUtils.clamp(
+        controls.target.z, -18.5, 14.5
+    );
+
+    camera.lookAt(controls.target);
 
     // Render Scene
     renderer.render(scene, camera);
