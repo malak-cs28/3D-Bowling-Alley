@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 
 // Shared scene contract constants (Team 4 Phase 1 Guide)
-const BALL_START = { x: 0, y: 0.45, z: 6 };
-const BALL_RADIUS = 0.45;
+//const BALL_START = { x: 0, y: 0.45, z: 6 };
+const BALL_RADIUS = 0.25;
 const PIN_START_Z = -13;
 const PIN_SPACING = 0.65;
-const ROLL_SPEED = 9;
+//const ROLL_SPEED = 9;
 const LANE_END_Z = -16.5;
 
 // Palette colors
@@ -22,9 +22,9 @@ let ball = null;
 let pins = [];
 let decoDisplay = null;
 let decoOuterRing = null;
-let isRolling = false;
+//let isRolling = false;
 let elapsedTime = 0;
-let controlsBound = false;
+//let controlsBound = false;
 
 /**
  * Creates all bowling objects (ball, 10 pins, decorative display) and binds keyboard controls.
@@ -47,7 +47,7 @@ export function createBowling(scene) {
     bowling.add(decoDisplay);
 
     // 4. Keyboard controls (Space = roll, B = reset)
-    setupControls();
+    //setupControls();
 
     scene.add(bowling);
     return bowling;
@@ -66,8 +66,9 @@ function createBall() {
 
     const ballMesh = new THREE.Mesh(ballGeo, ballMat);
     ballMesh.name = 'bowlingBall';
-    ballMesh.position.set(BALL_START.x, BALL_START.y, BALL_START.z);
+    //ballMesh.position.set(BALL_START.x, BALL_START.y, BALL_START.z);
     ballMesh.castShadow = true;
+    ballMesh.visible = false; // Hide the ball until the player rolls it
 
     // Add three finger holes so rolling rotation is clearly visible
     addFingerHoles(ballMesh, BALL_RADIUS, 0.022);
@@ -215,31 +216,31 @@ function createDecorativeDisplay() {
 /**
  * Binds keyboard controls for rolling (Space) and resetting (B).
  */
-function setupControls() {
-    if (controlsBound) return;
-    controlsBound = true;
+//function setupControls() {
+//    if (controlsBound) return;
+//    controlsBound = true;
 
-    window.addEventListener('keydown', (event) => {
-        if (event.code === 'Space') {
-            event.preventDefault();
-            if (ball && ball.position.z > LANE_END_Z) {
-                isRolling = true;
-            }
-        } else if (event.key.toLowerCase() === 'r') {
-            resetBall();
-        }
-    });
-}
+//    window.addEventListener('keydown', (event) => {
+//        if (event.code === 'Space') {
+//            event.preventDefault();
+//            if (ball && ball.position.z > LANE_END_Z) {
+//                isRolling = true;
+//            }
+//        } else if (event.key.toLowerCase() === 'r') {
+//            resetBall();
+//        }
+//    });
+//}
 
 /**
  * Resets the bowling ball back to its starting position and stops rolling.
  */
-function resetBall() {
-    if (!ball) return;
-    isRolling = false;
-    ball.position.set(BALL_START.x, BALL_START.y, BALL_START.z);
-    ball.rotation.set(0, 0, 0);
-}
+//function resetBall() {
+//    if (!ball) return;
+//    isRolling = false;
+//    ball.position.set(BALL_START.x, BALL_START.y, BALL_START.z);
+//    ball.rotation.set(0, 0, 0);
+//}
 
 /**
  * Updates bowling animations every frame using delta time (seconds).
@@ -259,14 +260,68 @@ export function updateBowling(bowling, delta) {
     }
 
     // Roll the ball toward -Z and rotate around X to match travel
-    if (isRolling && ball) {
-        const distance = ROLL_SPEED * delta;
-        ball.position.z -= distance;
-        ball.rotation.x -= distance / BALL_RADIUS;
+    //if (isRolling && ball) {
+    //    const distance = ROLL_SPEED * delta;
+    //    ball.position.z -= distance;
+    //    ball.rotation.x -= distance / BALL_RADIUS;
 
-        if (ball.position.z <= LANE_END_Z) {
-            ball.position.z = LANE_END_Z;
-            isRolling = false;
-        }
+    //    if (ball.position.z <= LANE_END_Z) {
+    //        ball.position.z = LANE_END_Z;
+    //        isRolling = false;
+    //    }
+    //}
+}
+/////////////////
+const LANE_HALF_WIDTH = 2.0;
+const GUTTER_CENTER_X = 2.25;
+const GUTTER_TOP_Y = -0.2;
+
+const ballVelocity = new THREE.Vector3();
+let inGutter = false;
+export function startBallRoll(player, force, color) {
+    if (!ball) return;
+    inGutter = false;
+    const dir = new THREE.Vector3(0, 0, -1).applyAxisAngle(
+        new THREE.Vector3(0, 1, 0),
+        player.rotation.y
+    );
+
+    ball.position.set(
+        player.position.x + dir.x * 0.7,
+        BALL_RADIUS,
+        player.position.z + dir.z * 0.7
+    );
+    ball.rotation.set(0, 0, 0);
+    if (color) ball.material.color.copy(color);
+    ball.visible = true;
+
+    const speed = Math.max(4, force * 1.6);
+    ballVelocity.copy(dir).multiplyScalar(speed);
+}
+
+export function animateBallRoll(delta) {
+    if (!ball) return false;
+
+    ball.position.addScaledVector(ballVelocity, delta);
+    ball.rotation.x -= (ballVelocity.length() * delta) / BALL_RADIUS;
+
+    // Detect entering the left or right gutter
+    if (!inGutter && Math.abs(ball.position.x) > LANE_HALF_WIDTH) {
+        inGutter = true;
+
+        // Snap to gutter center and drop down onto the gutter surface
+        ball.position.x = Math.sign(ball.position.x) * GUTTER_CENTER_X;
+        ball.position.y = GUTTER_TOP_Y + BALL_RADIUS;
+
+        // Redirect velocity straight down the gutter (-Z)
+        const speed = ballVelocity.length();
+        ballVelocity.set(0, 0, -speed);
     }
+
+    // Stop when it reaches the end of the lane
+    if (ball.position.z <= LANE_END_Z) {
+        ball.visible = false;
+        return false; // done rolling -> unfreezes player in main.js
+    }
+    return true; // still rolling
 }

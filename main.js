@@ -11,8 +11,15 @@ import {
     isKeyJustPressed,
     clearFrameInputs,
     getForcePercent,
+    animatePlayerThrow,
+    getLastForce
 } from './player.js';
-import { createBowling, updateBowling } from './bowling.js';
+import {
+    createBowling,
+    updateBowling,
+    startBallRoll,
+    animateBallRoll
+} from './bowling.js';
 import { setupInteraction } from './interaction.js';
 
 
@@ -207,8 +214,35 @@ const clock = new THREE.Clock();
 //setting up bowling mode controls
 let lanePos = new THREE.Vector3(0, 0, 7);
 let aiming = false;
+let throwing = false;
+let rolling = false;
+
+let randomColor = new THREE.Color().setHSL(Math.random(), 0.7, 0.5);
 
 // 15. Animation Loop
+function updatePowerBar(isAiming)
+{
+    if (isAiming) {
+    const percent = getForcePercent(); // 0 to 1
+    powerBarContainer.style.display = 'block';
+    powerBarFill.style.width = `${percent * 100}%`;
+
+    // Color shifts green -> yellow -> red as force increases
+    if (percent < 0.5) {
+        powerBarFill.style.backgroundColor = '#00ff88';
+    }
+    else if (percent < 0.85) {
+        powerBarFill.style.backgroundColor = '#ffd000';
+    }
+    else {
+        powerBarFill.style.backgroundColor = '#ff3b3b';
+        }
+    }
+    else {
+        powerBarContainer.style.display = 'none';
+        powerBarFill.style.width = '0%';
+    }
+}
 function animate() {
 
     requestAnimationFrame(animate);
@@ -219,36 +253,49 @@ function animate() {
 
 
     //Update Bowling Mode Controls
-    if (isKeyJustPressed('p') && !aiming) {
-        aiming = true;
-        player.position.copy(lanePos);
-        player.rotation.set(0, 0, 0);
-    }
-    else if (isKeyJustPressed('p') && aiming) {
-        aiming = false;
-        resetAimingStatus();
+    if(!throwing && !rolling)
+    { 
+        if (isKeyJustPressed('p') && !aiming) {
+            aiming = true;
+            player.position.copy(lanePos);
+            player.rotation.set(0, 0, 0);
+            randomColor = new THREE.Color().setHSL(Math.random(), 0.7, 0.5);
+        }
+        else if (isKeyJustPressed('p') && aiming) {
+            aiming = false;
+            resetAimingStatus();
+            player.userData.ball.visible = false;
+        }
     }
     //because im either aiming or walking normally, not both
-    if (aiming) {
-        aiming = controlBall(player, delta);
-        const percent = getForcePercent(); // 0 to 1
-        powerBarContainer.style.display = 'block';
-        powerBarFill.style.width = `${percent * 100}%`;
-
-        // Color shifts green -> yellow -> red as force increases
-        if (percent < 0.5) {
-            powerBarFill.style.backgroundColor = '#00ff88';
-        } else if (percent < 0.85) {
-            powerBarFill.style.backgroundColor = '#ffd000';
-        } else {
-            powerBarFill.style.backgroundColor = '#ff3b3b';
+    if (aiming)
+    {
+        aiming = controlBall(player, delta, randomColor);
+        updatePowerBar(true);
+        if (!aiming) {
+            throwing = true;
         }
+    }
+    else if (throwing)
+    {
+        updatePowerBar(false);
+        throwing = animatePlayerThrow(player, delta);
+        if (!throwing)
+        {
+            startBallRoll(player, getLastForce(), randomColor);
+            rolling = true;
+        }
+    }
+    else if (rolling)
+    {
+        rolling = animateBallRoll(delta);
     }
     else
     {
-        powerBarContainer.style.display = 'none';
-        powerBarFill.style.width = '0%';
+
+        updatePowerBar(false);
         updatePlayer(player, delta);
+        
     }
 
 

@@ -167,7 +167,13 @@ export function createPlayer(scene) {
     fullRightArm.attach(rightArm);
     fullRightArm.attach(rightHand);
     ///////////////////////////////////
-    player.userData = { leftLeg: fullLeftLeg, rightLeg: fullRightLeg, leftArm: fullLeftArm, rightArm: fullRightArm, walkCycle: 0, idleTime: 0 };
+    const ballGeometry = new THREE.SphereGeometry(0.25);
+    const ball = createMesh(ballGeometry, new THREE.MeshPhongMaterial({ color: 0x00cec8 }), new THREE.Vector3(0.52, 0.55, 0));
+    ball.visible = false;
+    player.add(ball);
+    fullRightArm.attach(ball);  // attach the ball to the right arm so it moves with it
+    //////////////////////////////////
+    player.userData = { leftLeg: fullLeftLeg, rightLeg: fullRightLeg, leftArm: fullLeftArm, rightArm: fullRightArm, ball, walkCycle: 0, idleTime: 0 };
     player.position.set(0, 0, 7);
     scene.add(player);
     setupControls();
@@ -250,8 +256,15 @@ export function followPlayer(camera, controls, player, oldPosition, oldRotation)
     }
 }
 
-export function controlBall(player,delta)
+export function controlBall(player,delta,ballColor)
 {
+    const ball = player.userData.ball;
+    if (!ball.visible)
+    {
+        ball.material.color.copy(ballColor);
+        ball.visible = true;
+    }
+
     if (!aimingStatus.charging) 
     {
         if (keysJustPressed.has("r"))
@@ -286,14 +299,40 @@ export function controlBall(player,delta)
     }
 
     if (keysJustReleased.has(" ") && aimingStatus.charging) {
-        aimingStatus.charging = false
-        throwBall(aimingStatus.force);
-        aimingStatus.force = 0;
-        aimingStatus.chargeDirection = 1;
-        aimingStatus.charging = false;
-        aimingStatus.rotateMode = false;
+        lastForce = aimingStatus.force;
+        resetAimingStatus();
         return false;
     }
     return true;
 }
-export function throwBall(force) { }
+
+//////////////////////////////////////
+
+let lastForce = 0;
+let throwTimer = 0;
+
+export function getLastForce() {
+    return lastForce;
+}
+export function animatePlayerThrow(player, delta) {
+    const data = player.userData;
+    throwTimer += delta;
+
+    if (throwTimer < 0.3) {
+        // First 0.3s: swing right arm back
+        const k = throwTimer / 0.3;
+        data.rightArm.rotation.x = THREE.MathUtils.lerp(0, -1.3, k);
+    } else if (throwTimer < 0.6) {
+        // Next 0.3s: swing right arm forward
+        const k = (throwTimer - 0.3) / 0.3;
+        data.rightArm.rotation.x = THREE.MathUtils.lerp(-1.3, 1.3, k);
+    } else {
+        // Done: reset arm, hide hand ball, return false
+        throwTimer = 0;
+        data.rightArm.rotation.x = 0;
+        data.ball.visible = false;
+        return false;
+    }
+
+    return true; // still swinging
+}
