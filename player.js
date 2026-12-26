@@ -4,14 +4,53 @@ const CONFIG = {
     MOVE_SPEED: 3,   // units per second
     TURN_SPEED: 2.5, // radians per second
 };
+const bowlingConfig = {
+    deltaRotate: 0.2, // radians per second
+    deltaMove: 0.5,   // units per second
+    deltaPower: 2,   // force per second (0 -> 10 in 1s)
+    maxForce: 10,
+}
+const keys = { w: false, a: false, s: false, d: false, ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false, " ":false };
+const keysJustPressed = new Set();
+const keysJustReleased = new Set();
+export function clearFrameInputs() {
+    keysJustPressed.clear();
+    keysJustReleased.clear();
+}
+export function isKeyJustPressed(key) {
+    return keysJustPressed.has(key);
+}
 
-const keys = { w: false, a: false, s: false, d: false, ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false };
-
+const aimingStatus = {
+    charging:false,
+    rotateMode:false,
+    force:0,
+    chargeDirection:1
+};
+export function resetAimingStatus() {
+    aimingStatus.force = 0;
+    aimingStatus.chargeDirection = 1;
+    aimingStatus.charging = false;
+    aimingStatus.rotateMode = false;
+}
 
 function setupControls() {
     const setKey = (e, pressed) => {
         const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-        if (k in keys) keys[k] = pressed;
+
+        if (pressed && !e.repeat && !keys[k]) {
+            keysJustPressed.add(k);
+        }
+        if (!pressed) {
+            keysJustReleased.add(k);
+        }
+
+        if (k in keys) {
+            keys[k] = pressed;
+            if ([" ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(k)) {
+                e.preventDefault();
+            }
+        }
     };
     window.addEventListener("keydown", (e) => setKey(e, true));
     window.addEventListener("keyup", (e) => setKey(e, false));
@@ -126,7 +165,8 @@ export function createPlayer(scene) {
     fullRightArm.attach(rightArm);
     fullRightArm.attach(rightHand);
     ///////////////////////////////////
-    player.userData = { leftLeg: fullLeftLeg, rightLeg: fullRightLeg, leftArm: fullLeftArm, rightArm: fullRightArm, walkCycle: 0, idleTime: 0 };    player.position.set(0, 0, 7);
+    player.userData = { leftLeg: fullLeftLeg, rightLeg: fullRightLeg, leftArm: fullLeftArm, rightArm: fullRightArm, walkCycle: 0, idleTime: 0 };
+    player.position.set(0, 0, 7);
     scene.add(player);
     setupControls();
     return player;
@@ -207,3 +247,51 @@ export function followPlayer(camera, controls, player, oldPosition, oldRotation)
         point.sub(oldPosition).applyAxisAngle(up, turned).add(player.position);
     }
 }
+
+export function controlBall(player,delta)
+{
+    if (!aimingStatus.charging) 
+    {
+        if (keysJustPressed.has("r"))
+            aimingStatus.rotateMode = !aimingStatus.rotateMode;
+        if (keys.ArrowLeft || keys.a)
+        {
+            if (!aimingStatus.rotateMode)
+                player.position.x -= bowlingConfig.deltaMove;
+            if (aimingStatus.rotateMode)
+                player.rotation.y += bowlingConfig.deltaRotate;
+        }
+
+        if (keys.ArrowRight || keys.d)
+        {
+            if (!aimingStatus.rotateMode)
+                player.position.x += bowlingConfig.deltaMove;
+            if (aimingStatus.rotateMode)
+                player.rotation.y -= bowlingConfig.deltaRotate;
+        }
+    }
+    if (keys[" "]) {
+        aimingStatus.charging = true
+        aimingStatus.force += bowlingConfig.deltaPower * aimingStatus.chargeDirection * delta
+        if (aimingStatus.force >= bowlingConfig.maxForce) {
+            aimingStatus.force = bowlingConfig.maxForce;
+            aimingStatus.chargeDirection *= -1;
+        }
+        if (aimingStatus.force <= 0) {
+            aimingStatus.force = 0;
+            aimingStatus.chargeDirection *= -1;
+        }
+    }
+
+    if (keysJustReleased.has(" ") && aimingStatus.charging) {
+        aimingStatus.charging = false
+        throwBall(aimingStatus.force);
+        aimingStatus.force = 0;
+        aimingStatus.chargeDirection = 1;
+        aimingStatus.charging = false;
+        aimingStatus.rotateMode = false;
+        return false;
+    }
+    return true;
+}
+export function throwBall(force) { }

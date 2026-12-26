@@ -2,7 +2,15 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 import { createEnvironment } from './environment.js';
-import { createPlayer, updatePlayer, followPlayer } from './player.js';
+import {
+    createPlayer,
+    updatePlayer,
+    followPlayer,
+    controlBall,
+    resetAimingStatus,
+    isKeyJustPressed,
+    clearFrameInputs,
+} from './player.js';
 import { createBowling, updateBowling } from './bowling.js';
 import { setupInteraction } from './interaction.js';
 
@@ -169,6 +177,9 @@ setupInteraction(scene, camera, renderer);
 // 14. Clock
 const clock = new THREE.Clock();
 
+//setting up bowling mode controls
+let lanePos = new THREE.Vector3(0, 0, 7);
+let aiming = false;
 
 // 15. Animation Loop
 function animate() {
@@ -176,14 +187,29 @@ function animate() {
     requestAnimationFrame(animate);
 
     const delta = clock.getDelta();
-
-    // Update Player
-    //updatePlayer(player, delta);
-
     const oldPosition = player.position.clone();
     const oldRotation = player.rotation.y;
-    updatePlayer(player, delta);
+
+
+    //Update Bowling Mode Controls
+    if (isKeyJustPressed('p') && !aiming) {
+        aiming = true;
+        player.position.copy(lanePos);
+    }
+    else if (isKeyJustPressed('p') && aiming) {
+        aiming = false;
+        resetAimingStatus();
+    }
+    //because im either aiming or walking normally, not both
+    if (aiming) {
+        aiming = controlBall(player, delta);
+    } else {
+        updatePlayer(player, delta);
+    }
+
+
     followPlayer(camera, controls, player, oldPosition, oldRotation);
+
     // Update Bowling Objects
     updateBowling(bowling, delta);
 
@@ -192,6 +218,9 @@ function animate() {
 
     // Render Scene
     renderer.render(scene, camera);
+
+    // inside your game loop, after all input checks
+    clearFrameInputs();
 
 }
 
