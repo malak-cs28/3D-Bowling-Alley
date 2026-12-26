@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-
+const PIN_RADIUS = 0.135;
 const BALL_RADIUS = 0.25;
 const PIN_START_Z = -13;
 const PIN_SPACING = 0.65;
@@ -27,7 +27,7 @@ let elapsedTime = 0;
 
 const ballVelocity = new THREE.Vector3();
 let inGutter = false;
-
+let ballCurve = 0;
 export function createBowling(scene) {
     const bowling = new THREE.Group();
     bowling.name = 'bowlingGroup';
@@ -146,6 +146,15 @@ function createPinsFormation(parentGroup) {
             const z = PIN_START_Z - r * PIN_SPACING;
             const pin = createPin(sharedGeometries, sharedMaterials);
             pin.position.set(x, 0, z);
+            pin.userData = {
+                startPos: new THREE.Vector3(x, 0, z),
+                hit: false,
+                velX: 0,
+                velZ: 0,
+                fallAngle: 0,
+                fallSpeed: 0,
+                fallAxis: new THREE.Vector3(-1, 0, 0)
+            };
             parentGroup.add(pin);
             createdPins.push(pin);
         }
@@ -185,7 +194,21 @@ function createDecorativeDisplay() {
     display.add(decoSphere, innerRing, decoOuterRing);
     return display;
 }
+function knockPin(pin, dirX, dirZ, impactSpeed) {
+    const data = pin.userData;
+    data.hit = true;
 
+    // Add slight random angle scatter (±14°) and speed variation
+    const angle = Math.atan2(dirZ, dirX) + (Math.random() - 0.5) * 0.5;
+    const speed = impactSpeed * (0.8 + Math.random() * 0.4);
+
+    data.velX = Math.cos(angle) * speed;
+    data.velZ = Math.sin(angle) * speed;
+    data.fallSpeed = Math.min(7.5, Math.max(2.5, speed * 1.1));
+
+    // Tip the pin in the direction of travel: up × dir = (dirZ, 0, -dirX)
+    data.fallAxis.set(data.velZ, 0, -data.velX).normalize();
+}
 export function updateBowling(bowling, delta) {
     elapsedTime += delta;
 
@@ -196,13 +219,61 @@ export function updateBowling(bowling, delta) {
     if (decoOuterRing) {
         decoOuterRing.rotation.z -= 1.8 * delta;
     }
+    for (const pin of pins) {
+        const data = pin.userData;
+        if (!data.hit) continue;
+
+        const speed = Math.hypot(data.velX, data.velZ);
+
+        // Tip the pin along its own impact axis
+        if (data.fallAngle < Math.PI / 2) {
+            data.fallAngle = Math.min(data.fallAngle + data.fallSpeed * delta, Math.PI / 2);
+            pin.setRotationFromAxisAngle(data.fallAxis, data.fallAngle);
+            pin.position.y = (data.fallAngle / (Math.PI / 2)) * PIN_RADIUS;
+        }
+
+        // Slide pin with friction until it settles
+        if (speed > 0.05) {
+            pin.position.x += data.velX * delta;
+            pin.position.z += data.velZ * delta;
+
+            // Keep pins inside the lane/gutter bounds and before the back wall
+            pin.position.x = THREE.MathUtils.clamp(pin.position.x, -2.35, 2.35);
+            pin.position.z = Math.max(pin.position.z, LANE_END_Z - 0.5);
+
+            const damping = Math.exp(-3.5 * delta);
+            data.velX *= damping;
+            data.velZ *= damping;
+
+            // Chain reaction: only knock neighbors if this pin still has enough momentum
+            if (speed > 1.4) {
+                for (const other of pins) {
+                    if (other === pin || other.userData.hit) continue;
+
+                    const dx = other.position.x - pin.position.x;
+                    const dz = other.position.z - pin.position.z;
+                    const d = Math.hypot(dx, dz);
+
+                    if (d < PIN_RADIUS * 2.1) {
+                        knockPin(other, dx, dz, speed * 0.6);
+                        // Lose momentum after hitting another pin
+                        data.velX *= 0.5;
+                        data.velZ *= 0.5;
+                    }
+                }
+            }
+        }
+    }
 }
 
 export function startBallRoll(player, force, color) {
     if (!ball) return;
 
     inGutter = false;
-
+    // Random left (-1) or right (+1) curve, scaled by throw force
+    const curveDir = Math.random() < 0.5 ? -1 : 1;
+    const forceFactor = force / 10; // 0 to 1
+    ballCurve = curveDir * (0.25 + Math.random() * 0.45) * forceFactor;
     const dir = new THREE.Vector3(0, 0, -1).applyAxisAngle(
         new THREE.Vector3(0, 1, 0),
         player.rotation.y
@@ -223,14 +294,38 @@ export function startBallRoll(player, force, color) {
 
 export function animateBallRoll(delta) {
     if (!ball) return false;
-
+    if (!inGutter) {
+        ballVelocity.x += ballCurve * delta;
+    }
     ball.position.addScaledVector(ballVelocity, delta);
+    const ballSpeed = ballVelocity.length();
+
+    for (const pin of pins) {
+        if (pin.userData.hit) continue;
+
+        const dx = pin.position.x - ball.position.x;
+        const dz = pin.position.z - ball.position.z;
+        const distance = Math.hypot(dx, dz);
+
+        if (distance < BALL_RADIUS + PIN_RADIUS) {
+            // Blend push-away vector with the ball's forward direction
+            const nx = dx / (distance || 1);
+            const nz = dz / (distance || 1);
+            const dirX = nx * 0.65 + (ballVelocity.x / ballSpeed) * 0.35;
+            const dirZ = nz * 0.65 + (ballVelocity.z / ballSpeed) * 0.35;
+
+            knockPin(pin, dirX, dirZ, ballSpeed * 0.5);
+
+            // Ball loses a bit of speed on each impact (slow throws lose steam)
+            ballVelocity.multiplyScalar(0.92);
+        }
+    }
     ball.rotation.x -= (ballVelocity.length() * delta) / BALL_RADIUS;
 
     // Detect entering the left or right gutter
     if (!inGutter && Math.abs(ball.position.x) > LANE_HALF_WIDTH) {
         inGutter = true;
-
+        ballCurve = 0;
         ball.position.x = Math.sign(ball.position.x) * GUTTER_CENTER_X;
         ball.position.y = GUTTER_TOP_Y + BALL_RADIUS;
 
@@ -245,4 +340,15 @@ export function animateBallRoll(delta) {
     }
 
     return true;
+}
+export function resetPins() {
+    for (const pin of pins) {
+        pin.position.copy(pin.userData.startPos);
+        pin.quaternion.identity();
+        pin.userData.hit = false;
+        pin.userData.velX = 0;
+        pin.userData.velZ = 0;
+        pin.userData.fallAngle = 0;
+        pin.userData.fallSpeed = 0;
+    }
 }

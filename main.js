@@ -19,7 +19,8 @@ import {
     createBowling,
     updateBowling,
     startBallRoll,
-    animateBallRoll
+    animateBallRoll,
+    resetPins
 } from './bowling.js';
 import { setupInteraction } from './interaction.js';
 
@@ -281,6 +282,7 @@ function animate() {
                 aiming = true;
                 player.position.copy(lanePos);
                 player.rotation.set(0, 0, 0);
+                resetPins()
                 randomColor = new THREE.Color().setHSL(Math.random(), 0.7, 0.5);
             } else if (isKeyJustPressed('p') && aiming) {
                 aiming = false;
