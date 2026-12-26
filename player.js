@@ -5,9 +5,9 @@ const CONFIG = {
     TURN_SPEED: 2.5, // radians per second
 };
 const bowlingConfig = {
-    deltaRotate: 0.2, // radians per second
-    deltaMove: 0.5,   // units per second
-    deltaPower: 2,   // force per second (0 -> 10 in 1s)
+    deltaRotate: 0.01, // radians per second
+    deltaMove: 0.01,   // units per second
+    deltaPower: 6,   // force per second (0 -> 10 in 1s)
     maxForce: 10,
 }
 const keys = { w: false, a: false, s: false, d: false, ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false, " ":false };
@@ -20,7 +20,9 @@ export function clearFrameInputs() {
 export function isKeyJustPressed(key) {
     return keysJustPressed.has(key);
 }
-
+export function getForcePercent() {
+    return aimingStatus.force / bowlingConfig.maxForce;
+}
 const aimingStatus = {
     charging:false,
     rotateMode:false,
@@ -256,17 +258,17 @@ export function controlBall(player,delta)
             aimingStatus.rotateMode = !aimingStatus.rotateMode;
         if (keys.ArrowLeft || keys.a)
         {
-            if (!aimingStatus.rotateMode)
+            if (!aimingStatus.rotateMode && player.position.x > -2)
                 player.position.x -= bowlingConfig.deltaMove;
-            if (aimingStatus.rotateMode)
+            if (aimingStatus.rotateMode && player.rotation.y < Math.PI/2)
                 player.rotation.y += bowlingConfig.deltaRotate;
         }
 
         if (keys.ArrowRight || keys.d)
         {
-            if (!aimingStatus.rotateMode)
+            if (!aimingStatus.rotateMode && player.position.x < 2)
                 player.position.x += bowlingConfig.deltaMove;
-            if (aimingStatus.rotateMode)
+            if (aimingStatus.rotateMode && player.rotation.y > -Math.PI/2)
                 player.rotation.y -= bowlingConfig.deltaRotate;
         }
     }

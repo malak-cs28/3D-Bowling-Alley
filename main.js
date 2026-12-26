@@ -10,6 +10,7 @@ import {
     resetAimingStatus,
     isKeyJustPressed,
     clearFrameInputs,
+    getForcePercent,
 } from './player.js';
 import { createBowling, updateBowling } from './bowling.js';
 import { setupInteraction } from './interaction.js';
@@ -47,6 +48,32 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 document.body.appendChild(renderer.domElement);
 
+//adding force bar, only visible in aim mode
+const powerBarContainer = document.createElement('div');
+Object.assign(powerBarContainer.style, {
+    position: 'fixed',
+    bottom: '40px',
+    left: '50%',
+    transform: 'translateX(-50%)',
+    width: '260px',
+    height: '20px',
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    border: '2px solid #ffffff',
+    borderRadius: '10px',
+    overflow: 'hidden',
+    display: 'none', // hidden when not aiming
+    pointerEvents: 'none',
+});
+
+const powerBarFill = document.createElement('div');
+Object.assign(powerBarFill.style, {
+    width: '0%',
+    height: '100%',
+    backgroundColor: '#00ff88',
+});
+
+powerBarContainer.appendChild(powerBarFill);
+document.body.appendChild(powerBarContainer);
 
 // 4. OrbitControls
 const controls = new OrbitControls(
@@ -195,6 +222,7 @@ function animate() {
     if (isKeyJustPressed('p') && !aiming) {
         aiming = true;
         player.position.copy(lanePos);
+        player.rotation.set(0, 0, 0);
     }
     else if (isKeyJustPressed('p') && aiming) {
         aiming = false;
@@ -203,7 +231,23 @@ function animate() {
     //because im either aiming or walking normally, not both
     if (aiming) {
         aiming = controlBall(player, delta);
-    } else {
+        const percent = getForcePercent(); // 0 to 1
+        powerBarContainer.style.display = 'block';
+        powerBarFill.style.width = `${percent * 100}%`;
+
+        // Color shifts green -> yellow -> red as force increases
+        if (percent < 0.5) {
+            powerBarFill.style.backgroundColor = '#00ff88';
+        } else if (percent < 0.85) {
+            powerBarFill.style.backgroundColor = '#ffd000';
+        } else {
+            powerBarFill.style.backgroundColor = '#ff3b3b';
+        }
+    }
+    else
+    {
+        powerBarContainer.style.display = 'none';
+        powerBarFill.style.width = '0%';
         updatePlayer(player, delta);
     }
 
