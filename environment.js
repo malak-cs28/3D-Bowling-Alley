@@ -101,6 +101,26 @@ export function createEnvironment(scene) {
     rightGutter.receiveShadow = true;
 
     scene.add(rightGutter);
+    
+
+    // Phase 2: Gutter edges
+
+    const edgeGeometry = new THREE.BoxGeometry(0.05, 0.2, 24);
+
+    const edgeMaterial = new THREE.MeshStandardMaterial({
+        color: 0x64748b
+    });
+
+    for (const x of [-2.475, -2.025, 2.025, 2.475]) {
+
+        const edge = new THREE.Mesh(edgeGeometry, edgeMaterial);
+
+        edge.position.set(x, -0.1, -5);
+
+        edge.receiveShadow = true;
+
+        scene.add(edge);
+    }
 
 
     // 4. Floor
