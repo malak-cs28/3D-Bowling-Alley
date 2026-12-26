@@ -101,7 +101,7 @@ export function createEnvironment(scene) {
     rightGutter.receiveShadow = true;
 
     scene.add(rightGutter);
-    
+
 
     // Phase 2: Gutter edges
 
@@ -143,6 +143,32 @@ export function createEnvironment(scene) {
     floor.receiveShadow = true;
 
     scene.add(floor);
+
+    // Phase 2: Ball pit
+
+    const pitGeometry = new THREE.BoxGeometry(5, 0.1, 1.8);
+
+    const pitMaterial = new THREE.MeshBasicMaterial({
+        color: 0x050505
+    });
+
+    const pit = new THREE.Mesh(pitGeometry, pitMaterial);
+
+    pit.position.set(0, -0.25, -17.9);
+
+    scene.add(pit);
+
+
+    // Back cushion
+
+    const cushion = new THREE.Mesh(
+        new THREE.BoxGeometry(5, 0.8, 0.2),
+        pitMaterial
+    );
+
+    cushion.position.set(0, 0.1, -18.8);
+
+    scene.add(cushion);
 
 
     // 5. Walls
