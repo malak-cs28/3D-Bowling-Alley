@@ -20,10 +20,15 @@ import {
     updateBowling,
     startBallRoll,
     animateBallRoll,
-    resetPins
+    resetPins,
+    getFallenPinsCount
 } from './bowling.js';
 import { setupInteraction } from './interaction.js';
 
+let score = 0;
+let currentScore = 0;
+let round = 1;
+let attempt = 1;
 
 // 1. Scene
 const scene = new THREE.Scene();
@@ -266,6 +271,11 @@ function updatePowerBar(isAiming)
         powerBarFill.style.width = '0%';
     }
 }
+// Phase 2: Create scoreboard
+
+const scoreboard = createScoreboard(scene);
+
+updateScoreboard(scoreboard, 0, 1, 1);
 function animate() {
 
     requestAnimationFrame(animate);
@@ -307,8 +317,15 @@ function animate() {
             }
         } else if (rolling) {
             rolling = animateBallRoll(delta);
+            if (!rolling)
+            {
+                score += getFallenPinsCount();
+                attempt++;
+
+            }
         } else {
             updatePowerBar(false);
+            updateScoreboard(scoreboard, score, round, attempt);
             updatePlayer(player, delta);
         }
 
@@ -378,8 +395,3 @@ window.addEventListener('resize', function () {
 });
 
 
-// Phase 2: Create scoreboard
-
-const scoreboard = createScoreboard(scene);
-
-updateScoreboard(scoreboard, 0, 1, 1);

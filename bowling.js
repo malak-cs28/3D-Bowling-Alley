@@ -352,3 +352,6 @@ export function resetPins() {
         pin.userData.fallSpeed = 0;
     }
 }
+export function getFallenPinsCount() {
+    return pins.filter((pin) => pin.userData.hit).length;
+}
