@@ -125,7 +125,7 @@ export function createEnvironment(scene) {
 
     // 4. Floor
 
-    const floorGeometry = new THREE.PlaneGeometry(12, 34);
+    const floorGeometry = new THREE.PlaneGeometry(12, 32);
 
     const floorMaterial = new THREE.MeshStandardMaterial({
         color: 0x252a3a
@@ -138,7 +138,7 @@ export function createEnvironment(scene) {
 
     floor.rotation.x = -Math.PI / 2;
 
-    floor.position.set(0, -0.31, -2);
+    floor.position.set(0, -0.31, -1);
 
     floor.receiveShadow = true;
 
@@ -146,29 +146,47 @@ export function createEnvironment(scene) {
 
     // Phase 2: Ball pit
 
-    const pitGeometry = new THREE.BoxGeometry(5, 0.1, 1.8);
-
-    const pitMaterial = new THREE.MeshBasicMaterial({
-        color: 0x050505
+    const pitMaterial = new THREE.MeshStandardMaterial({
+        color: 0x252a3a
     });
 
-    const pit = new THREE.Mesh(pitGeometry, pitMaterial);
-
-    pit.position.set(0, -0.25, -17.9);
-
-    scene.add(pit);
-
-
-    // Back cushion
-
-    const cushion = new THREE.Mesh(
-        new THREE.BoxGeometry(5, 0.8, 0.2),
+    // Pit bottom
+    const pit = new THREE.Mesh(
+        new THREE.BoxGeometry(5, 0.1, 2),
         pitMaterial
     );
 
-    cushion.position.set(0, 0.1, -18.8);
+    pit.position.set(0, -0.9, -18);
+    pit.receiveShadow = true;
+
+    scene.add(pit);
+
+    // Back cushion
+    const cushion = new THREE.Mesh(
+        new THREE.BoxGeometry(5, 1.5, 0.2),
+        pitMaterial
+    );
+
+    cushion.position.set(0, -0.15, -18.8);
 
     scene.add(cushion);
+
+    // Side floors beside the pit
+    for (const x of [-4.25, 4.25]) {
+
+        const sideFloor = new THREE.Mesh(
+            new THREE.PlaneGeometry(3.5, 2),
+            floorMaterial
+        );
+
+        sideFloor.rotation.x = -Math.PI / 2;
+
+        sideFloor.position.set(x, -0.31, -18);
+
+        sideFloor.receiveShadow = true;
+
+        scene.add(sideFloor);
+    }
 
 
     // 5. Walls
@@ -598,4 +616,67 @@ export function createEnvironment(scene) {
         scene.add(decorativeBall);
     }
 
+}
+
+
+// Phase 2: Digital scoreboard
+
+export function createScoreboard(scene) {
+
+    const canvas = document.createElement("canvas");
+
+    canvas.width = 512;
+    canvas.height = 256;
+
+    const ctx = canvas.getContext("2d");
+
+    const texture = new THREE.CanvasTexture(canvas);
+
+    const screen = new THREE.Mesh(
+        new THREE.PlaneGeometry(5, 2.5),
+        new THREE.MeshBasicMaterial({
+            map: texture
+        })
+    );
+
+    screen.position.set(0, 4.8, -18.7);
+
+    scene.add(screen);
+
+    return { ctx, texture };
+}
+
+
+export function updateScoreboard(scoreboard, score, round, attempt) {
+
+    const ctx = scoreboard.ctx;
+
+    // Background
+    ctx.fillStyle = "#080e1c";
+    ctx.fillRect(0, 0, 512, 256);
+
+    // Title
+    ctx.fillStyle = "#38d9ff";
+    ctx.font = "bold 36px Arial";
+    ctx.textAlign = "center";
+
+    ctx.fillText("BOWLING SCORE", 256, 50);
+
+    // Labels
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "24px Arial";
+
+    ctx.fillText("SCORE", 90, 110);
+    ctx.fillText("ROUND", 256, 110);
+    ctx.fillText("ATTEMPT", 420, 110);
+
+    // Values
+    ctx.font = "bold 64px Arial";
+
+    ctx.fillText(score, 90, 195);
+    ctx.fillText(round, 256, 195);
+    ctx.fillText(attempt, 420, 195);
+
+    // Refresh screen texture
+    scoreboard.texture.needsUpdate = true;
 }

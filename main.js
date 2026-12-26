@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-import { createEnvironment } from './environment.js';
+import { createEnvironment,createScoreboard, updateScoreboard } from './environment.js';
 import { createPlayer, updatePlayer, followPlayer } from './player.js';
 import { createBowling, updateBowling } from './bowling.js';
 import { setupInteraction } from './interaction.js';
@@ -264,3 +264,10 @@ window.addEventListener('resize', function () {
     );
 
 });
+
+
+// Phase 2: Create scoreboard
+
+const scoreboard = createScoreboard(scene);
+
+updateScoreboard(scoreboard, 0, 1, 1);
