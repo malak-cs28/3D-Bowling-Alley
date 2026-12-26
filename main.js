@@ -29,12 +29,12 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x101426);
 
 
-// 2. Third-Person Camera
+// 2. Third-Person Camera perspective
 const camera = new THREE.PerspectiveCamera(
-    60,
-    window.innerWidth / window.innerHeight,
-    0.1,
-    1000
+    60, //fov
+    window.innerWidth / window.innerHeight, //ratio
+    0.1, //near cilpping
+    1000 //far clipping
 );
 
 camera.position.set(0, 5, 12);
@@ -42,7 +42,7 @@ camera.position.set(0, 5, 12);
 
 // 3. Renderer
 const renderer = new THREE.WebGLRenderer({
-    antialias: true
+    antialias: true //smooth edges
 });
 
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -90,12 +90,15 @@ const controls = new OrbitControls(
 
 controls.target.set(0, 1, -5);
 
+//smooth movement
 controls.enableDamping = true;
 controls.dampingFactor = 0.05;
 
+
+//mouse movement
 controls.enableZoom = true;
 controls.enableRotate = true;
-controls.enablePan = false;
+controls.enablePan = true;
 
 // Zoom Limits
 controls.minDistance = 5;
