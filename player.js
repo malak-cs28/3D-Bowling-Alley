@@ -5,8 +5,8 @@ const CONFIG = {
     TURN_SPEED: 2.5, // radians per second
 };
 const bowlingConfig = {
-    deltaRotate: 0.01, // radians per second
-    deltaMove: 0.01,   // units per second
+    deltaRotate: 0.6, // radians per second
+    deltaMove: 0.6,   // units per second
     deltaPower: 6,   // force per second (0 -> 10 in 1s)
     maxForce: 10,
 }
@@ -20,6 +20,10 @@ export function clearFrameInputs() {
 export function isKeyJustPressed(key) {
     return keysJustPressed.has(key);
 }
+export function isRotationMode() {
+    return aimingStatus.rotateMode;
+}
+
 export function getForcePercent() {
     return aimingStatus.force / bowlingConfig.maxForce;
 }
@@ -56,6 +60,12 @@ function setupControls() {
     };
     window.addEventListener("keydown", (e) => setKey(e, true));
     window.addEventListener("keyup", (e) => setKey(e, false));
+    // Clear held movement keys when the browser loses focus.
+    window.addEventListener("blur", () => {
+        for (const key of Object.keys(keys)) keys[key] = false;
+        clearFrameInputs();
+        resetAimingStatus();
+    });
 }
 
 function createMesh(geometry, material, position) {
@@ -170,6 +180,8 @@ export function createPlayer(scene) {
     const ballGeometry = new THREE.SphereGeometry(0.25);
     const ball = createMesh(ballGeometry, new THREE.MeshPhongMaterial({ color: 0x00cec8 }), new THREE.Vector3(0.52, 0.55, 0));
     ball.visible = false;
+    ball.name = 'heldBall';
+    ball.userData.colorSelectable = true;
     player.add(ball);
     fullRightArm.attach(ball);  // attach the ball to the right arm so it moves with it
     //////////////////////////////////
@@ -214,7 +226,7 @@ export function updatePlayer(player, delta) {
     // Check every mesh in the scene that isn't part of the player
     const obstacleBox = new THREE.Box3();
     player.parent.traverse((object) => {
-        if (!object.isMesh) return;
+        if (!object.isMesh || !object.visible) return;
 
         let part = object;
         while (part && part !== player) part = part.parent;
@@ -277,19 +289,22 @@ export function controlBall(player, delta, ballColor) {
         if (keysJustPressed.has("r"))
             aimingStatus.rotateMode = !aimingStatus.rotateMode;
         if (keys.ArrowLeft || keys.a) {
-            if (!aimingStatus.rotateMode && player.position.x > -2)
-                player.position.x -= bowlingConfig.deltaMove;
-            if (aimingStatus.rotateMode && player.rotation.y < Math.PI / 2)
-                player.rotation.y += bowlingConfig.deltaRotate;
+            if (!aimingStatus.rotateMode)
+                player.position.x -= bowlingConfig.deltaMove * delta;
+            else
+                player.rotation.y += bowlingConfig.deltaRotate * delta;
         }
 
         if (keys.ArrowRight || keys.d) {
-            if (!aimingStatus.rotateMode && player.position.x < 2)
-                player.position.x += bowlingConfig.deltaMove;
-            if (aimingStatus.rotateMode && player.rotation.y > -Math.PI / 2)
-                player.rotation.y -= bowlingConfig.deltaRotate;
+            if (!aimingStatus.rotateMode)
+                player.position.x += bowlingConfig.deltaMove * delta;
+            else
+                player.rotation.y -= bowlingConfig.deltaRotate * delta;
         }
     }
+    player.position.x = THREE.MathUtils.clamp(player.position.x, -1.65, 1.65);
+    // Keep release direction down-lane, never parallel to the foul line.
+    player.rotation.y = THREE.MathUtils.clamp(player.rotation.y, -Math.PI / 4, Math.PI / 4);
     if (keys[" "]) {
         aimingStatus.charging = true;
         aimingStatus.force += bowlingConfig.deltaPower * aimingStatus.chargeDirection * delta;
@@ -305,6 +320,7 @@ export function controlBall(player, delta, ballColor) {
 
     if (keysJustReleased.has(" ") && aimingStatus.charging) {
         lastForce = aimingStatus.force;
+        ballColor.copy(ball.material.color);
         resetAimingStatus();
         return false;
     }

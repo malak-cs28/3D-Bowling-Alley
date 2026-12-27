@@ -1,9 +1,12 @@
 import * as THREE from 'three';
+import { playEffect, setRollingSound } from './sound.js';
 const PIN_RADIUS = 0.135;
 const BALL_RADIUS = 0.25;
 const PIN_START_Z = -13;
 const PIN_SPACING = 0.65;
-const LANE_END_Z = -16.5;
+const LANE_END_Z = -17;
+const PIT_END_Z = -18.55;
+const PHYSICS_STEP = 1 / 120;
 
 const LANE_HALF_WIDTH = 2.0;
 const GUTTER_CENTER_X = 2.25;
@@ -28,6 +31,8 @@ let elapsedTime = 0;
 const ballVelocity = new THREE.Vector3();
 let inGutter = false;
 let ballCurve = 0;
+let fallingIntoPit = false;
+let pitFallVelocity = 0;
 export function createBowling(scene) {
     const bowling = new THREE.Group();
     bowling.name = 'bowlingGroup';
@@ -57,6 +62,7 @@ function createBall() {
 
     const ballMesh = new THREE.Mesh(ballGeo, ballMat);
     ballMesh.name = 'bowlingBall';
+    ballMesh.userData.colorSelectable = true;
     ballMesh.castShadow = true;
     ballMesh.visible = false;
 
@@ -175,6 +181,8 @@ function createDecorativeDisplay() {
             metalness: 0.5
         })
     );
+    decoSphere.name = 'displayBall';
+    decoSphere.userData.colorSelectable = true;
     decoSphere.castShadow = true;
     addFingerHoles(decoSphere, 0.38, 0.032);
 
@@ -197,8 +205,9 @@ function createDecorativeDisplay() {
 function knockPin(pin, dirX, dirZ, impactSpeed) {
     const data = pin.userData;
     data.hit = true;
+    playEffect('pin', Math.min(1, impactSpeed / 7));
 
-    // Add slight random angle scatter (�14�) and speed variation
+    // Add slight random angle scatter (about 14 degrees) and speed variation
     const angle = Math.atan2(dirZ, dirX) + (Math.random() - 0.5) * 0.5;
     const speed = impactSpeed * (0.8 + Math.random() * 0.4);
 
@@ -206,7 +215,7 @@ function knockPin(pin, dirX, dirZ, impactSpeed) {
     data.velZ = Math.sin(angle) * speed;
     data.fallSpeed = Math.min(7.5, Math.max(2.5, speed * 1.1));
 
-    // Tip the pin in the direction of travel: up � dir = (dirZ, 0, -dirX)
+    // Tip the pin in the direction of travel: up cross dir = (dirZ, 0, -dirX)
     data.fallAxis.set(data.velZ, 0, -data.velX).normalize();
 }
 export function updateBowling(bowling, delta) {
@@ -219,6 +228,12 @@ export function updateBowling(bowling, delta) {
     if (decoOuterRing) {
         decoOuterRing.rotation.z -= 1.8 * delta;
     }
+    // Small time steps prevent fast pins from skipping collision checks.
+    const steps = Math.max(1, Math.ceil(delta / PHYSICS_STEP));
+    for (let i = 0; i < steps; i++) updatePins(delta / steps);
+}
+
+function updatePins(delta) {
     for (const pin of pins) {
         const data = pin.userData;
         if (!data.hit) continue;
@@ -270,6 +285,8 @@ export function startBallRoll(player, force, color) {
     if (!ball) return;
 
     inGutter = false;
+    fallingIntoPit = false;
+    pitFallVelocity = 0;
     // Random left (-1) or right (+1) curve, scaled by throw force
     const curveDir = Math.random() < 0.5 ? -1 : 1;
     const forceFactor = force / 10; // 0 to 1
@@ -290,18 +307,41 @@ export function startBallRoll(player, force, color) {
 
     const speed = Math.max(4, force * 1.6);
     ballVelocity.copy(dir).multiplyScalar(speed);
+    setRollingSound(true);
 }
 
 export function animateBallRoll(delta) {
-    if (!ball) return false;
+    if (!ball || !ball.visible) return false;
+    const steps = Math.max(1, Math.ceil(delta / PHYSICS_STEP));
+    for (let i = 0; i < steps; i++) {
+        if (!stepBall(delta / steps)) return false;
+    }
+    return true;
+}
+
+function stepBall(delta) {
+    // Let the ball visibly drop into the recessed pit beyond the lane.
+    if (fallingIntoPit) {
+        pitFallVelocity += 9.8 * delta;
+        ball.position.y -= pitFallVelocity * delta;
+        ball.position.z = Math.max(PIT_END_Z, ball.position.z - 2 * delta);
+        if (ball.position.y <= -0.6) {
+            ball.visible = false;
+            playEffect('pit');
+            setRollingSound(false);
+            return false;
+        }
+        return true;
+    }
     if (!inGutter) {
         ballVelocity.x += ballCurve * delta;
     }
     ball.position.addScaledVector(ballVelocity, delta);
     const ballSpeed = ballVelocity.length();
 
+    // Gutter throws cannot score.
     for (const pin of pins) {
-        if (pin.userData.hit) continue;
+        if (inGutter || Math.abs(ball.position.x) > LANE_HALF_WIDTH || pin.userData.hit) continue;
 
         const dx = pin.position.x - ball.position.x;
         const dz = pin.position.z - ball.position.z;
@@ -320,7 +360,9 @@ export function animateBallRoll(delta) {
             ballVelocity.multiplyScalar(0.92);
         }
     }
-    ball.rotation.x -= (ballVelocity.length() * delta) / BALL_RADIUS;
+    // Rotate around the world-space axis perpendicular to the actual travel direction.
+    const axis = new THREE.Vector3(ballVelocity.z, 0, -ballVelocity.x).normalize();
+    ball.rotateOnWorldAxis(axis, ballVelocity.length() * delta / BALL_RADIUS);
 
     // Detect entering the left or right gutter
     if (!inGutter && Math.abs(ball.position.x) > LANE_HALF_WIDTH) {
@@ -335,8 +377,8 @@ export function animateBallRoll(delta) {
 
     // Stop when it reaches the end of the lane
     if (ball.position.z <= LANE_END_Z) {
-        ball.visible = false;
-        return false;
+        fallingIntoPit = true;
+        setRollingSound(false);
     }
 
     return true;

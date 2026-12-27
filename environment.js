@@ -45,7 +45,13 @@ export function createEnvironment(scene) {
 
     const approachGeometry = new THREE.BoxGeometry(4, 0.3, 4);
 
-    const approachTexture = woodTexture.clone();
+    // Load a second texture so the approach can use independent tiling.
+    const approachTexture = textureLoader.load('./assets/textures/wood.jpg');
+    approachTexture.colorSpace = THREE.SRGBColorSpace;
+    approachTexture.wrapS = THREE.RepeatWrapping;
+    approachTexture.wrapT = THREE.RepeatWrapping;
+    approachTexture.center.set(0.5, 0.5);
+    approachTexture.rotation = Math.PI / 2;
 
     approachTexture.repeat.set(1, 1);
 
@@ -610,6 +616,8 @@ export function createEnvironment(scene) {
             4.1 + i * 0.6
         );
 
+        decorativeBall.name = 'rackBall';
+        decorativeBall.userData.colorSelectable = true;
         decorativeBall.castShadow = true;
         decorativeBall.receiveShadow = true;
 
@@ -631,6 +639,7 @@ export function createScoreboard(scene) {
     const ctx = canvas.getContext("2d");
 
     const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
 
     const screen = new THREE.Mesh(
         new THREE.PlaneGeometry(5, 2.5),

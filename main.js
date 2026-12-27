@@ -17,6 +17,7 @@ import {
     isKeyJustPressed,
     clearFrameInputs,
     getForcePercent,
+    isRotationMode,
     animatePlayerThrow,
     getLastForce
 } from './player.js';
@@ -32,12 +33,9 @@ import {
 } from './bowling.js';
 
 import { setupInteraction } from './interaction.js';
+import { toggleMute, playEffect } from './sound.js';
+import { MAX_ROUNDS, MAX_ATTEMPTS, TOTAL_PINS, scoreAttempt } from './scoring.js';
 
-
-// Game configuration
-const MAX_ROUNDS = 3;
-const MAX_ATTEMPTS = 2;
-const TOTAL_PINS = 10;
 
 // Game state
 let score = 0;
@@ -139,7 +137,12 @@ window.addEventListener('keydown', function (event) {
 
     if (event.repeat) return;
 
-    if (event.key.toLowerCase() === 'v') {
+    if (event.key.toLowerCase() === 'm') {
+        const muted = toggleMute();
+        soundButton.textContent = muted ? 'Sound off · M' : 'Sound on · M';
+    }
+
+    if (event.key.toLowerCase() === 'v' && !gameOver && !aiming && !throwing) {
 
         freeInspection = !freeInspection;
         controls.enabled = freeInspection;
@@ -149,7 +152,7 @@ window.addEventListener('keydown', function (event) {
         );
     }
 
-    if (event.key.toLowerCase() === 'c') {
+    if (event.key.toLowerCase() === 'c' && !gameOver) {
 
         freeInspection = false;
         controls.enabled = false;
@@ -316,10 +319,30 @@ instructions.innerHTML = `
     Hold Space - Charge Power<br>
     Release Space - Throw<br>
     V - Inspection Camera<br>
-    C - Gameplay Camera
+    C - Gameplay Camera<br>
+    Click a ball - Change color<br>
+    M - Toggle sound
 `;
 
 document.body.appendChild(instructions);
+instructions.id = 'controls-panel';
+
+const soundButton = document.createElement('button');
+soundButton.id = 'sound-toggle';
+soundButton.textContent = 'Sound on · M';
+soundButton.addEventListener('click', () => {
+    const muted = toggleMute();
+    soundButton.textContent = muted ? 'Sound off · M' : 'Sound on · M';
+});
+document.body.appendChild(soundButton);
+
+const scoreHUD = document.createElement('div');
+scoreHUD.id = 'score-hud';
+document.body.appendChild(scoreHUD);
+function refreshScoreHUD() {
+    scoreHUD.textContent = `Score ${score}/${MAX_ROUNDS * TOTAL_PINS}  |  Round ${round}/${MAX_ROUNDS}  |  Throw ${attempt}/${MAX_ATTEMPTS}`;
+}
+refreshScoreHUD();
 
 
 // 17. Game Status Message
@@ -344,9 +367,11 @@ Object.assign(statusMessage.style, {
 });
 
 document.body.appendChild(statusMessage);
+statusMessage.id = 'game-status';
+statusMessage.setAttribute('role', 'status');
 
 function showStatus(message) {
-    statusMessage.textContent = message;
+    if (statusMessage.textContent !== message) statusMessage.textContent = message;
 }
 
 showStatus('Round 1 | Attempt 1 - Press P to aim');
@@ -452,6 +477,7 @@ function endGame() {
     showStatus('Game Over');
 
     gameOverScreen.style.display = 'flex';
+    refreshScoreHUD();
 }
 
 
@@ -493,6 +519,7 @@ function restartGame() {
     );
 
     gameOverScreen.style.display = 'none';
+    refreshScoreHUD();
 
     showStatus('Round 1 | Attempt 1 - Press P to aim');
 
@@ -513,85 +540,25 @@ window.addEventListener('keydown', function (event) {
 
 // 21. Scoring and Round Management
 function finishAttempt() {
-
-    const fallenPins = getFallenPinsCount();
-
-    // Only count pins knocked during this attempt
-    const newPoints = Math.max(
-        0,
-        fallenPins - previousFallenPins
+    const result = scoreAttempt(
+        { score, round, attempt, previousFallenPins },
+        getFallenPinsCount()
     );
 
-    score += newPoints;
+    console.log(`Round ${round}, Attempt ${attempt}: ${result.resultMessage} | Total Score: ${result.score}`);
+    ({ score, round, attempt, previousFallenPins } = result);
 
-    previousFallenPins = fallenPins;
+    // Reset the pin deck only when starting a new round.
+    if (result.resetPins) resetPins();
 
-    const strike =
-        fallenPins === TOTAL_PINS &&
-        attempt === 1;
+    updateScoreboard(scoreboard, score, round, attempt);
+    refreshScoreHUD();
 
-    const spare =
-        fallenPins === TOTAL_PINS &&
-        attempt === MAX_ATTEMPTS;
-
-    let resultMessage = `+${newPoints} points`;
-
-    if (strike) {
-        resultMessage = `STRIKE! +${newPoints} points`;
-    } else if (spare) {
-        resultMessage = `SPARE! +${newPoints} points`;
+    if (result.gameOver) {
+        endGame();
+        return;
     }
-
-    console.log(
-        `Round ${round}, Attempt ${attempt}: ` +
-        `${resultMessage} | Total Score: ${score}`
-    );
-
-    // A round ends after two attempts or all pins fall
-    const roundFinished =
-        fallenPins === TOTAL_PINS ||
-        attempt === MAX_ATTEMPTS;
-
-    if (roundFinished) {
-
-        // End the game after the final round
-        if (round === MAX_ROUNDS) {
-
-            updateScoreboard(
-                scoreboard,
-                score,
-                round,
-                attempt
-            );
-
-            endGame();
-
-            return;
-        }
-
-        // Start the next round
-        round++;
-        attempt = 1;
-        previousFallenPins = 0;
-
-        resetPins();
-
-    } else {
-
-        // Keep the remaining pins for attempt 2
-        attempt++;
-    }
-
-    updateScoreboard(
-        scoreboard,
-        score,
-        round,
-        attempt
-    );
-
-    showStatus(
-        `${resultMessage} | Round ${round} | Attempt ${attempt}`
-    );
+    showStatus(`${result.resultMessage} | Press P for next throw`);
 }
 
 
@@ -600,20 +567,18 @@ function animate() {
 
     requestAnimationFrame(animate);
 
-    const delta = clock.getDelta();
+    const delta = Math.min(clock.getDelta(), 0.05); // avoid large jumps after a tab stalls
 
     // Gameplay Mode
-    if (!freeInspection) {
-
-        const oldPosition = player.position.clone();
-        const oldRotation = player.rotation.y;
+    if (!freeInspection || rolling || settling) {
 
         // Enter or exit aiming mode
         if (
             !throwing &&
             !rolling &&
             !settling &&
-            !gameOver
+            !gameOver &&
+            !freeInspection
         ) {
 
             if (isKeyJustPressed('p') && !aiming) {
@@ -621,6 +586,8 @@ function animate() {
                 aiming = true;
 
                 player.position.copy(lanePos);
+                // Neutral stance before aiming, regardless of the last walk frame.
+                for (const limb of [player.userData.leftLeg, player.userData.rightLeg, player.userData.leftArm, player.userData.rightArm]) limb.rotation.set(0, 0, 0);
                 player.rotation.set(0, 0, 0);
 
                 randomColor = new THREE.Color().setHSL(
@@ -655,6 +622,7 @@ function animate() {
             );
 
             updatePowerBar(aiming);
+            if (aiming) showStatus(isRotationMode() ? 'Aiming: rotate with A/D · R to slide' : 'Aiming: slide with A/D · R to rotate');
 
             if (!aiming) {
 
@@ -682,6 +650,7 @@ function animate() {
                 );
 
                 rolling = true;
+                playEffect('release');
 
                 showStatus('Ball rolling...');
             }
@@ -709,28 +678,22 @@ function animate() {
             }
 
         // Normal player movement
-        } else if (!gameOver) {
+        } else if (!gameOver && !freeInspection) {
 
             updatePowerBar(false);
 
             updatePlayer(player, delta);
         }
 
-        followPlayer(
-            camera,
-            controls,
-            player,
-            oldPosition,
-            oldRotation
-        );
+        if (!freeInspection) followPlayer(camera, controls, player);
 
     // Free Inspection Mode
     } else {
 
         updatePowerBar(false);
 
-        controls.update();
     }
+    if (freeInspection) controls.update();
 
     // Continuous bowling animations and pin physics
     updateBowling(bowling, delta);
