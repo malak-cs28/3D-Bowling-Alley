@@ -198,7 +198,7 @@ function knockPin(pin, dirX, dirZ, impactSpeed) {
     const data = pin.userData;
     data.hit = true;
 
-    // Add slight random angle scatter (±14°) and speed variation
+    // Add slight random angle scatter (ï¿½14ï¿½) and speed variation
     const angle = Math.atan2(dirZ, dirX) + (Math.random() - 0.5) * 0.5;
     const speed = impactSpeed * (0.8 + Math.random() * 0.4);
 
@@ -206,7 +206,7 @@ function knockPin(pin, dirX, dirZ, impactSpeed) {
     data.velZ = Math.sin(angle) * speed;
     data.fallSpeed = Math.min(7.5, Math.max(2.5, speed * 1.1));
 
-    // Tip the pin in the direction of travel: up × dir = (dirZ, 0, -dirX)
+    // Tip the pin in the direction of travel: up ï¿½ dir = (dirZ, 0, -dirX)
     data.fallAxis.set(data.velZ, 0, -data.velX).normalize();
 }
 export function updateBowling(bowling, delta) {
@@ -354,4 +354,18 @@ export function resetPins() {
 }
 export function getFallenPinsCount() {
     return pins.filter((pin) => pin.userData.hit).length;
+}
+
+// Check if all knocked pins have finished moving
+export function arePinsSettled() {
+    return pins.every((pin) => {
+        const data = pin.userData;
+
+        if (!data.hit) return true;
+
+        const speed = Math.hypot(data.velX, data.velZ);
+
+        return data.fallAngle >= Math.PI / 2
+            && speed <= 0.05;
+    });
 }

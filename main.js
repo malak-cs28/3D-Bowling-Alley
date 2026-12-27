@@ -1,8 +1,13 @@
+
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
+import {
+    createEnvironment,
+    createScoreboard,
+    updateScoreboard
+} from './environment.js';
 
-import { createEnvironment, createScoreboard, updateScoreboard } from './environment.js';
 import {
     createPlayer,
     updatePlayer,
@@ -15,20 +20,32 @@ import {
     animatePlayerThrow,
     getLastForce
 } from './player.js';
+
 import {
     createBowling,
     updateBowling,
     startBallRoll,
     animateBallRoll,
     resetPins,
-    getFallenPinsCount
+    getFallenPinsCount,
+    arePinsSettled
 } from './bowling.js';
+
 import { setupInteraction } from './interaction.js';
 
+
+// Game configuration
+const MAX_ROUNDS = 3;
+const MAX_ATTEMPTS = 2;
+const TOTAL_PINS = 10;
+
+// Game state
 let score = 0;
-let currentScore = 0;
 let round = 1;
 let attempt = 1;
+let previousFallenPins = 0;
+let gameOver = false;
+
 
 // 1. Scene
 const scene = new THREE.Scene();
@@ -36,12 +53,12 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x101426);
 
 
-// 2. Third-Person Camera perspective
+// 2. Third-Person Camera
 const camera = new THREE.PerspectiveCamera(
-    60, //fov
-    window.innerWidth / window.innerHeight, //ratio
-    0.1, //near cilpping
-    1000 //far clipping
+    60,
+    window.innerWidth / window.innerHeight,
+    0.1,
+    1000
 );
 
 camera.position.set(0, 5, 12);
@@ -49,21 +66,21 @@ camera.position.set(0, 5, 12);
 
 // 3. Renderer
 const renderer = new THREE.WebGLRenderer({
-    antialias: true //smooth edges
+    antialias: true
 });
 
 renderer.setSize(window.innerWidth, window.innerHeight);
-
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
-// Enable Shadows
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 document.body.appendChild(renderer.domElement);
 
-//adding force bar, only visible in aim mode
+
+// Power bar
 const powerBarContainer = document.createElement('div');
+
 Object.assign(powerBarContainer.style, {
     position: 'fixed',
     bottom: '40px',
@@ -75,19 +92,21 @@ Object.assign(powerBarContainer.style, {
     border: '2px solid #ffffff',
     borderRadius: '10px',
     overflow: 'hidden',
-    display: 'none', // hidden when not aiming
-    pointerEvents: 'none',
+    display: 'none',
+    pointerEvents: 'none'
 });
 
 const powerBarFill = document.createElement('div');
+
 Object.assign(powerBarFill.style, {
     width: '0%',
     height: '100%',
-    backgroundColor: '#00ff88',
+    backgroundColor: '#00ff88'
 });
 
 powerBarContainer.appendChild(powerBarFill);
 document.body.appendChild(powerBarContainer);
+
 
 // 4. OrbitControls
 const controls = new OrbitControls(
@@ -97,26 +116,19 @@ const controls = new OrbitControls(
 
 controls.target.set(0, 1, -5);
 
-//smooth movement
 controls.enableDamping = true;
 controls.dampingFactor = 0.05;
 
-
-// Phase 2: Camera modes
 let freeInspection = false;
 
-// Mouse controls
 controls.enableZoom = true;
 controls.enableRotate = true;
 controls.enablePan = true;
 
-// Start in gameplay mode
 controls.enabled = false;
 
-// Zoom limits
 controls.minDistance = 3;
 controls.maxDistance = 20;
-
 controls.maxPolarAngle = Math.PI / 2;
 
 controls.update();
@@ -130,11 +142,10 @@ window.addEventListener('keydown', function (event) {
     if (event.key.toLowerCase() === 'v') {
 
         freeInspection = !freeInspection;
-
         controls.enabled = freeInspection;
 
         console.log(
-            freeInspection ? "Inspection Mode" : "Gameplay Mode"
+            freeInspection ? 'Inspection Mode' : 'Gameplay Mode'
         );
     }
 
@@ -142,7 +153,6 @@ window.addEventListener('keydown', function (event) {
 
         freeInspection = false;
         controls.enabled = false;
-
     }
 
 });
@@ -164,16 +174,13 @@ const directionalLight = new THREE.DirectionalLight(
 );
 
 directionalLight.position.set(5, 10, 5);
-
 directionalLight.target.position.set(0, 0, -5);
 
 directionalLight.castShadow = true;
 
-// Shadow Quality
 directionalLight.shadow.mapSize.width = 2048;
 directionalLight.shadow.mapSize.height = 2048;
 
-// Shadow Camera Area
 directionalLight.shadow.camera.left = -15;
 directionalLight.shadow.camera.right = 15;
 directionalLight.shadow.camera.top = 20;
@@ -195,8 +202,6 @@ const spotLight = new THREE.SpotLight(
 );
 
 spotLight.position.set(0, 6, -13);
-
-// Direct spotlight towards the pins
 spotLight.target.position.set(0, 0, -13);
 
 spotLight.angle = Math.PI / 5;
@@ -206,7 +211,6 @@ spotLight.distance = 20;
 
 spotLight.castShadow = true;
 
-// Spotlight Shadow Quality
 spotLight.shadow.mapSize.width = 1024;
 spotLight.shadow.mapSize.height = 1024;
 
@@ -226,6 +230,7 @@ createEnvironment(scene);
 // 10. Create Player
 const player = createPlayer(scene);
 
+
 // 11. Create Bowling Objects
 const bowling = createBowling(scene);
 
@@ -234,110 +239,500 @@ const bowling = createBowling(scene);
 setupInteraction(scene, camera, renderer);
 
 
-// 14. Clock
+// 13. Clock
 const clock = new THREE.Clock();
 
 
-//setting up bowling mode controls
-let lanePos = new THREE.Vector3(0, 0, 7);
+// Bowling states
+const lanePos = new THREE.Vector3(0, 0, 7);
+
 let aiming = false;
 let throwing = false;
 let rolling = false;
+let settling = false;
 
-let randomColor = new THREE.Color().setHSL(Math.random(), 0.7, 0.5);
+let randomColor = new THREE.Color().setHSL(
+    Math.random(), 0.7, 0.5
+);
 
 
-// 15. Animation Loop
-function updatePowerBar(isAiming)
-{
+// 14. Update Power Bar
+function updatePowerBar(isAiming) {
+
     if (isAiming) {
-    const percent = getForcePercent(); // 0 to 1
-    powerBarContainer.style.display = 'block';
-    powerBarFill.style.width = `${percent * 100}%`;
 
-    // Color shifts green -> yellow -> red as force increases
-    if (percent < 0.5) {
-        powerBarFill.style.backgroundColor = '#00ff88';
-    }
-    else if (percent < 0.85) {
-        powerBarFill.style.backgroundColor = '#ffd000';
-    }
-    else {
-        powerBarFill.style.backgroundColor = '#ff3b3b';
+        const percent = getForcePercent();
+
+        powerBarContainer.style.display = 'block';
+        powerBarFill.style.width = `${percent * 100}%`;
+
+        if (percent < 0.5) {
+            powerBarFill.style.backgroundColor = '#00ff88';
+        } else if (percent < 0.85) {
+            powerBarFill.style.backgroundColor = '#ffd000';
+        } else {
+            powerBarFill.style.backgroundColor = '#ff3b3b';
         }
-    }
-    else {
+
+    } else {
+
         powerBarContainer.style.display = 'none';
         powerBarFill.style.width = '0%';
     }
 }
-// Phase 2: Create scoreboard
 
+
+// 15. Create Scoreboard
 const scoreboard = createScoreboard(scene);
 
-updateScoreboard(scoreboard, 0, 1, 1);
+updateScoreboard(scoreboard, score, round, attempt);
+
+
+// 16. Gameplay Instructions
+const instructions = document.createElement('div');
+
+Object.assign(instructions.style, {
+    position: 'fixed',
+    top: '20px',
+    left: '20px',
+    padding: '14px 18px',
+    backgroundColor: 'rgba(10, 14, 30, 0.85)',
+    color: '#ffffff',
+    fontFamily: 'Arial, sans-serif',
+    fontSize: '13px',
+    lineHeight: '1.8',
+    border: '1px solid #555b80',
+    borderRadius: '10px',
+    pointerEvents: 'none',
+    zIndex: '10'
+});
+
+instructions.innerHTML = `
+    <strong style="color:#b9a7ff">BOWLING CONTROLS</strong><br>
+    WASD - Walk<br>
+    P - Enter / Exit Aiming<br>
+    A / D - Adjust Position<br>
+    R - Toggle Rotation<br>
+    Hold Space - Charge Power<br>
+    Release Space - Throw<br>
+    V - Inspection Camera<br>
+    C - Gameplay Camera
+`;
+
+document.body.appendChild(instructions);
+
+
+// 17. Game Status Message
+const statusMessage = document.createElement('div');
+
+Object.assign(statusMessage.style, {
+    position: 'fixed',
+    top: '25px',
+    left: '50%',
+    transform: 'translateX(-50%)',
+    padding: '12px 24px',
+    backgroundColor: 'rgba(10, 14, 30, 0.9)',
+    color: '#ffffff',
+    fontFamily: 'Arial, sans-serif',
+    fontSize: '18px',
+    fontWeight: 'bold',
+    textAlign: 'center',
+    border: '1px solid #8b5cf6',
+    borderRadius: '10px',
+    pointerEvents: 'none',
+    zIndex: '10'
+});
+
+document.body.appendChild(statusMessage);
+
+function showStatus(message) {
+    statusMessage.textContent = message;
+}
+
+showStatus('Round 1 | Attempt 1 - Press P to aim');
+
+
+// 18. Game Over Screen
+const gameOverScreen = document.createElement('div');
+
+Object.assign(gameOverScreen.style, {
+    position: 'fixed',
+    inset: '0',
+    backgroundColor: 'rgba(5, 8, 20, 0.85)',
+    display: 'none',
+    justifyContent: 'center',
+    alignItems: 'center',
+    flexDirection: 'column',
+    color: '#ffffff',
+    fontFamily: 'Arial, sans-serif',
+    zIndex: '100'
+});
+
+const gameOverTitle = document.createElement('h1');
+
+gameOverTitle.textContent = 'GAME OVER';
+
+Object.assign(gameOverTitle.style, {
+    fontSize: '48px',
+    color: '#b9a7ff',
+    marginBottom: '15px'
+});
+
+const finalScoreText = document.createElement('h2');
+
+Object.assign(finalScoreText.style, {
+    fontSize: '30px',
+    marginBottom: '10px'
+});
+
+const gameOverMessage = document.createElement('p');
+
+Object.assign(gameOverMessage.style, {
+    fontSize: '18px',
+    color: '#ccccdd',
+    marginBottom: '25px'
+});
+
+const restartButton = document.createElement('button');
+
+restartButton.textContent = 'Play Again';
+
+Object.assign(restartButton.style, {
+    padding: '14px 35px',
+    fontSize: '18px',
+    fontWeight: 'bold',
+    backgroundColor: '#7c3aed',
+    color: '#ffffff',
+    border: 'none',
+    borderRadius: '8px',
+    cursor: 'pointer'
+});
+
+const restartHint = document.createElement('p');
+
+restartHint.textContent = 'Or press N to restart';
+
+Object.assign(restartHint.style, {
+    fontSize: '14px',
+    color: '#aaaabb'
+});
+
+gameOverScreen.appendChild(gameOverTitle);
+gameOverScreen.appendChild(finalScoreText);
+gameOverScreen.appendChild(gameOverMessage);
+gameOverScreen.appendChild(restartButton);
+gameOverScreen.appendChild(restartHint);
+
+document.body.appendChild(gameOverScreen);
+
+
+// 19. End Game
+function endGame() {
+
+    gameOver = true;
+
+    aiming = false;
+    throwing = false;
+    rolling = false;
+    settling = false;
+
+    updatePowerBar(false);
+
+    finalScoreText.textContent =
+        `Final Score: ${score} / ${MAX_ROUNDS * TOTAL_PINS}`;
+
+    if (score === MAX_ROUNDS * TOTAL_PINS) {
+        gameOverMessage.textContent = 'Perfect Game!';
+    } else if (score >= 20) {
+        gameOverMessage.textContent = 'Great Bowling!';
+    } else {
+        gameOverMessage.textContent = 'Try Again and Beat Your Score!';
+    }
+
+    showStatus('Game Over');
+
+    gameOverScreen.style.display = 'flex';
+}
+
+
+// 20. Restart Game
+function restartGame() {
+
+    if (!gameOver) return;
+
+    score = 0;
+    round = 1;
+    attempt = 1;
+    previousFallenPins = 0;
+
+    gameOver = false;
+
+    aiming = false;
+    throwing = false;
+    rolling = false;
+    settling = false;
+
+    resetPins();
+    resetAimingStatus();
+
+    player.position.copy(lanePos);
+    player.rotation.set(0, 0, 0);
+
+    player.userData.ball.visible = false;
+
+    freeInspection = false;
+    controls.enabled = false;
+
+    updatePowerBar(false);
+
+    updateScoreboard(
+        scoreboard,
+        score,
+        round,
+        attempt
+    );
+
+    gameOverScreen.style.display = 'none';
+
+    showStatus('Round 1 | Attempt 1 - Press P to aim');
+
+    followPlayer(camera, controls, player);
+}
+
+restartButton.addEventListener('click', restartGame);
+
+window.addEventListener('keydown', function (event) {
+
+    if (event.repeat) return;
+
+    if (event.key.toLowerCase() === 'n' && gameOver) {
+        restartGame();
+    }
+});
+
+
+// 21. Scoring and Round Management
+function finishAttempt() {
+
+    const fallenPins = getFallenPinsCount();
+
+    // Only count pins knocked during this attempt
+    const newPoints = Math.max(
+        0,
+        fallenPins - previousFallenPins
+    );
+
+    score += newPoints;
+
+    previousFallenPins = fallenPins;
+
+    const strike =
+        fallenPins === TOTAL_PINS &&
+        attempt === 1;
+
+    const spare =
+        fallenPins === TOTAL_PINS &&
+        attempt === MAX_ATTEMPTS;
+
+    let resultMessage = `+${newPoints} points`;
+
+    if (strike) {
+        resultMessage = `STRIKE! +${newPoints} points`;
+    } else if (spare) {
+        resultMessage = `SPARE! +${newPoints} points`;
+    }
+
+    console.log(
+        `Round ${round}, Attempt ${attempt}: ` +
+        `${resultMessage} | Total Score: ${score}`
+    );
+
+    // A round ends after two attempts or all pins fall
+    const roundFinished =
+        fallenPins === TOTAL_PINS ||
+        attempt === MAX_ATTEMPTS;
+
+    if (roundFinished) {
+
+        // End the game after the final round
+        if (round === MAX_ROUNDS) {
+
+            updateScoreboard(
+                scoreboard,
+                score,
+                round,
+                attempt
+            );
+
+            endGame();
+
+            return;
+        }
+
+        // Start the next round
+        round++;
+        attempt = 1;
+        previousFallenPins = 0;
+
+        resetPins();
+
+    } else {
+
+        // Keep the remaining pins for attempt 2
+        attempt++;
+    }
+
+    updateScoreboard(
+        scoreboard,
+        score,
+        round,
+        attempt
+    );
+
+    showStatus(
+        `${resultMessage} | Round ${round} | Attempt ${attempt}`
+    );
+}
+
+
+// 22. Animation Loop
 function animate() {
 
     requestAnimationFrame(animate);
 
     const delta = clock.getDelta();
+
     // Gameplay Mode
     if (!freeInspection) {
+
         const oldPosition = player.position.clone();
         const oldRotation = player.rotation.y;
 
-        // Update Bowling Mode Controls
-        if (!throwing && !rolling) {
+        // Enter or exit aiming mode
+        if (
+            !throwing &&
+            !rolling &&
+            !settling &&
+            !gameOver
+        ) {
+
             if (isKeyJustPressed('p') && !aiming) {
+
                 aiming = true;
+
                 player.position.copy(lanePos);
                 player.rotation.set(0, 0, 0);
-                resetPins()
-                randomColor = new THREE.Color().setHSL(Math.random(), 0.7, 0.5);
+
+                randomColor = new THREE.Color().setHSL(
+                    Math.random(), 0.7, 0.5
+                );
+
+                showStatus(
+                    `Round ${round} | Attempt ${attempt} - Aiming`
+                );
+
             } else if (isKeyJustPressed('p') && aiming) {
+
                 aiming = false;
+
                 resetAimingStatus();
+
                 player.userData.ball.visible = false;
+
+                showStatus(
+                    `Round ${round} | Attempt ${attempt} - Press P to aim`
+                );
             }
         }
 
-        // Either aiming, throwing, rolling, or walking normally
+        // Aiming state
         if (aiming) {
-            aiming = controlBall(player, delta, randomColor);
-            updatePowerBar(true);
-            if (!aiming) {
-                throwing = true;
-            }
-        } else if (throwing) {
-            updatePowerBar(false);
-            throwing = animatePlayerThrow(player, delta);
-            if (!throwing) {
-                startBallRoll(player, getLastForce(), randomColor);
-                rolling = true;
-            }
-        } else if (rolling) {
-            rolling = animateBallRoll(delta);
-            if (!rolling)
-            {
-                score += getFallenPinsCount();
-                attempt++;
 
+            aiming = controlBall(
+                player,
+                delta,
+                randomColor
+            );
+
+            updatePowerBar(aiming);
+
+            if (!aiming) {
+
+                throwing = true;
+
+                showStatus('Throwing...');
             }
-        } else {
+
+        // Throwing state
+        } else if (throwing) {
+
             updatePowerBar(false);
-            updateScoreboard(scoreboard, score, round, attempt);
+
+            throwing = animatePlayerThrow(
+                player,
+                delta
+            );
+
+            if (!throwing) {
+
+                startBallRoll(
+                    player,
+                    getLastForce(),
+                    randomColor
+                );
+
+                rolling = true;
+
+                showStatus('Ball rolling...');
+            }
+
+        // Rolling state
+        } else if (rolling) {
+
+            rolling = animateBallRoll(delta);
+
+            if (!rolling) {
+
+                settling = true;
+
+                showStatus('Waiting for pins...');
+            }
+
+        // Wait for pin physics to finish
+        } else if (settling) {
+
+            if (arePinsSettled()) {
+
+                settling = false;
+
+                finishAttempt();
+            }
+
+        // Normal player movement
+        } else if (!gameOver) {
+
+            updatePowerBar(false);
+
             updatePlayer(player, delta);
         }
 
-        followPlayer(camera, controls, player, oldPosition, oldRotation);
-    }
+        followPlayer(
+            camera,
+            controls,
+            player,
+            oldPosition,
+            oldRotation
+        );
+
     // Free Inspection Mode
-    else {
+    } else {
+
         updatePowerBar(false);
+
         controls.update();
     }
 
-    // Update Bowling Objects
+    // Continuous bowling animations and pin physics
     updateBowling(bowling, delta);
 
     // Keep camera inside the room
@@ -368,18 +763,15 @@ function animate() {
 
     camera.lookAt(controls.target);
 
-    // Render Scene
     renderer.render(scene, camera);
 
-    // inside your game loop, after all input checks
     clearFrameInputs();
-
 }
 
 animate();
 
 
-// 16. Window Resize
+// 23. Window Resize
 window.addEventListener('resize', function () {
 
     camera.aspect =
@@ -391,7 +783,4 @@ window.addEventListener('resize', function () {
         window.innerWidth,
         window.innerHeight
     );
-
 });
-
-
